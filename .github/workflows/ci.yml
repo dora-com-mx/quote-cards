@@ -1,0 +1,26 @@
+name: Standalone SDK
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    env:
+      CHROMIUM_BIN: google-chrome
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.15.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      - run: npm install --global npm@10.9.2
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run source && npm run contracts && npm run build && npm run typecheck
+      - run: npm test
+      - run: npm run verify:release
+      - run: python3 scripts/verify-release.py --accept artifacts --receipt-dir "$RUNNER_TEMP/accepted-receipts"

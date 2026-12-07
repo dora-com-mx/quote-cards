@@ -1,0 +1,4 @@
+node_modules/
+/packages/quote-cards-sdk/dist/
+/artifacts/
+__pycache__/

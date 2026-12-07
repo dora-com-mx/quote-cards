@@ -1,0 +1,259 @@
+"""Exercise only authenticated archives, using a fresh offline host and loopback origin."""
+import functools, http.server, io, os, shutil, subprocess, sys, tempfile, threading, unittest, warnings, zipfile
+import re, runpy
+from contextlib import chdir
+from unittest.mock import patch
+from pathlib import Path
+sys.dont_write_bytecode = True
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+from artifacts import *
+
+
+def exercise(pack, kit):
+    pins = json.loads((ROOT/'audit/release-hashes.json').read_text())
+    for name,data in [(TGZ,pack),(ZIP,kit)]:
+        require(sha256(data).hexdigest()==pins[name], 'untrusted artifact: '+name)
+    check_pack(pack); files = check_zip(kit)
+    with tempfile.TemporaryDirectory() as tmp:
+        archive_path = Path(tmp)/TGZ; archive_path.write_bytes(pack)
+        subprocess.run(['node','test/consumer.mjs',str(archive_path),pins[TGZ]],cwd=ROOT,check=True)
+        site = Path(tmp)/'site';site.mkdir()
+        for name,data in files.items():
+            file = site/name; file.parent.mkdir(parents=True,exist_ok=True); file.write_bytes(data)
+        site = site/KIT
+        subprocess.run(['sha256sum','-c','SHA256SUMS'],cwd=site,check=True)
+        server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=site))
+        thread=threading.Thread(target=server.serve_forever);thread.start()
+        try:
+            chromium = shutil.which(os.environ.get('CHROMIUM_BIN','chromium'))
+            require(chromium, 'Chromium executable not found')
+            subprocess.run(['node','test/kit-browser.mjs',chromium,f'http://127.0.0.1:{server.server_port}/example/'],cwd=ROOT,timeout=60,check=True)
+        finally:
+            server.shutdown();thread.join();server.server_close()
+
+
+class Archives(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp=tempfile.TemporaryDirectory();cls.addClassCleanup(cls.tmp.cleanup)
+        directory=Path(cls.tmp.name)
+        cls.pack = sdk_bytes()
+        build_kit(directory/ZIP); cls.kit=archive_bytes(directory/ZIP)
+
+    def test_pack_umasks(self):
+        for mask in (0o027, 0o022):
+            with self.subTest(mask=mask), tempfile.TemporaryDirectory() as tmp:
+                checkout = Path(tmp)
+                # Fresh input files (including dist), not copies preserving source modes.
+                old = os.umask(mask)
+                try:
+                    for name in inventory('repo') + [str(p.relative_to(ROOT)) for p in (PKG/'dist').iterdir()]:
+                        target = checkout/name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes((ROOT/name).read_bytes())
+                    subprocess.run([sys.executable,'scripts/build-kit.py','--sdk'], cwd=checkout, check=True)
+                finally:
+                    os.umask(old)
+                data = archive_bytes(checkout/'artifacts'/TGZ)
+                check_pack(data)  # includes exact 0644 mode on every member
+                self.assertEqual(data, self.pack)
+
+    def test_wrong_tar_mode(self):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=io.BytesIO(self.pack)) as src, tarfile.open(fileobj=buf, mode='w:gz') as dest:
+            for i, member in enumerate(src):
+                if i == 0: member.mode = 0o640
+                dest.addfile(member, src.extractfile(member))
+        with self.assertRaisesRegex(ValueError, 'unexpected tar entry'): check_pack(buf.getvalue())
+
+    def test_public_identity(self):
+        # Mixed case in either a path or a binary payload must be rejected.
+        retired = b'At' + b'LaS'
+        for path, data in [('nested/'+retired.decode(), b''), ('example', b'\0'+retired)]:
+            with self.assertRaisesRegex(ValueError, 'retired public name'):
+                check_identity(path, data)
+        check_pack(self.pack)
+        check_zip(self.kit)
+
+    def test_consumers(self):
+        exercise(self.pack,self.kit)
+
+    def test_public_source_in_shipped_guides(self):
+        link = b'<https://github.com/Dora-com-mx/quote-cards>'
+        with zipfile.ZipFile(io.BytesIO(self.kit)) as kit:
+            self.assertIn(link, kit.read(f'{KIT}/README.md'))
+        with tarfile.open(fileobj=io.BytesIO(self.pack), mode='r:gz') as pack:
+            self.assertIn(link, pack.extractfile('package/README.md').read())
+
+    def test_consumer_rejects_before_npm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            marker = directory/'npm-called'
+            fake = directory/'npm'
+            fake.write_text('#!/bin/sh\n: > "$NPM_MARKER"\nexit 91\n'); fake.chmod(0o700)
+            env = dict(os.environ, PATH=tmp+os.pathsep+os.environ['PATH'], NPM_MARKER=str(marker))
+            tarball = directory/TGZ; tarball.write_bytes(self.pack+b'changed')
+            pin = sha256(self.pack).hexdigest()
+            link = directory/'link'; link.symlink_to(tarball)
+            oversized = directory/'oversized'; oversized.write_bytes(bytes(2_000_001))
+            for args,error in [([oversized,sha256(oversized.read_bytes()).hexdigest()],'exceeds 2,000,000 bytes'),
+                               ([tarball,pin],'SHA-256 mismatch'),([tarball],'expected-sha256'),
+                               ([link,sha256(tarball.read_bytes()).hexdigest()],'ELOOP'),([directory,pin],'regular file')]:
+                with self.subTest(error=error):
+                    result = subprocess.run(['node','test/consumer.mjs',*args],cwd=ROOT,env=env,capture_output=True,text=True)
+                    self.assertNotEqual(result.returncode,0); self.assertIn(error,result.stderr)
+                    self.assertFalse(marker.exists(),'npm ran before verification')
+
+    def test_bad_zip(self):
+        for extra in ('../outside','/absolute',KIT+'/index.js',KIT+'/extra'):
+            buf=io.BytesIO(self.kit)
+            with warnings.catch_warnings(), zipfile.ZipFile(buf,'a') as z:
+                warnings.simplefilter('ignore');z.writestr(extra,b'')
+            with self.assertRaises(ValueError):check_zip(buf.getvalue())
+        altered=self.kit.replace(b'Quote Cards',b'Quote Carts',1)
+        with self.assertRaises((ValueError,zipfile.BadZipFile)):check_zip(altered)
+
+    def test_zip_metadata_rejected_before_payload_or_consumers(self):
+        buf=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(self.kit)) as src, zipfile.ZipFile(buf,'w') as dst:
+            entries=src.infolist()
+            for entry in entries:
+                payload=src.read(entry)
+                dst.writestr(entry,payload,compress_type=zipfile.ZIP_DEFLATED if entry is entries[-1] else zipfile.ZIP_STORED)
+        inconsistent=bytearray(self.kit)
+        offset=inconsistent.rindex(b'PK\x01\x02')
+        struct.pack_into('<I',inconsistent,offset+20,0)
+        read_text=Path.read_text
+        for kit in (buf.getvalue(),bytes(inconsistent)):
+            # Pin the fixture so we exercise structural verification, not just hash rejection.
+            pins={ZIP:sha256(kit).hexdigest(),TGZ:sha256(self.pack).hexdigest()}
+            with patch.object(Path,'read_text',lambda p: json.dumps(pins) if p == ROOT/'audit/release-hashes.json' else read_text(p)), \
+                 patch.object(zipfile.ZipFile,'open') as payload, \
+                 patch.object(tempfile,'TemporaryDirectory') as extraction, patch.object(subprocess,'run') as consumer:
+                with self.assertRaisesRegex(ValueError,'kit storage or size'):exercise(self.pack,kit)
+                payload.assert_not_called(); extraction.assert_not_called(); consumer.assert_not_called()
+
+    def test_documented_accept_receipt(self):
+        select = runpy.run_path(str(ROOT/'scripts/verify-release.py'))['receipt_path']
+        prefix = 'python3 scripts/verify-release.py --accept artifacts --receipt-dir '
+        canonical = '"$(cd .. && pwd -P)/accepted-receipts"'
+        with tempfile.TemporaryDirectory(prefix='receipt docs ') as tmp:
+            checkout = Path(tmp)/'checkout'; checkout.mkdir()
+            with chdir(checkout):
+                received = Path('artifacts'); received.mkdir()
+                for doc in (ROOT/'README.md', PKG/'RELEASE.md'):
+                    with self.subTest(doc=doc):
+                        commands = re.findall(r'`(python3 scripts/verify-release\.py --accept [^`]+)`', doc.read_text())
+                        self.assertEqual(commands, [prefix + canonical])
+                        # Expand the documented shell words without recursively running the release suite.
+                        argv = subprocess.check_output(['sh','-c', 'set -- ' + commands[0] + '; printf "%s\\n" "$@"'], text=True).splitlines()
+                        self.assertEqual(argv, prefix.split() + [str(checkout.parent/'accepted-receipts')])
+                        self.assertEqual(select(Path(argv[-1]), received), checkout.parent/'accepted-receipts')
+                with self.assertRaisesRegex(ValueError, 'must not traverse'):
+                    select(Path('../accepted-receipts'), received)
+
+    def test_local_archive_symlink_stops_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)/'checkout'
+            for name in inventory('repo'):
+                dest = checkout/name; dest.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(ROOT/name,dest)
+            output = checkout/'artifacts'; output.mkdir()
+            sentinel = Path(tmp)/'sentinel'; original = b'unchanged\x00'; sentinel.write_bytes(original)
+            marker = Path(tmp)/'consumer-called'
+            for tool in ('node','npm','chromium'):
+                stub = Path(tmp)/tool
+                stub.write_text('#!/bin/sh\n: > "$MARKER"\nexit 91\n'); stub.chmod(0o700)
+            env = dict(os.environ,PATH=tmp+os.pathsep+os.environ['PATH'],MARKER=str(marker),CHROMIUM_BIN='chromium')
+            for name in (TGZ,ZIP):
+                with self.subTest(name=name):
+                    link = output/name; link.symlink_to(sentinel)
+                    result = subprocess.run([sys.executable,'scripts/verify-release.py','--uncommitted-preview'],
+                                            cwd=checkout,env=env,capture_output=True,text=True)
+                    self.assertNotEqual(result.returncode,0); self.assertIn(name+' is not a regular file',result.stderr)
+                    self.assertEqual(result.stdout,''); self.assertEqual(list(output.iterdir()),[link])
+                    self.assertTrue(link.is_symlink()); self.assertEqual(sentinel.read_bytes(),original)
+                    self.assertFalse(marker.exists())
+                    command = 'pack:sdk' if name == TGZ else 'kit'
+                    result = subprocess.run(['npm','run',command], cwd=checkout,capture_output=True,text=True)
+                    self.assertNotEqual(result.returncode,0); self.assertIn(name+' is not a regular file',result.stderr)
+                    self.assertFalse((checkout/'packages/quote-cards-sdk/dist').exists())
+                    self.assertEqual(list(output.iterdir()),[link])  # no new archive, temp file or receipt
+                    self.assertTrue(link.is_symlink()); self.assertEqual(sentinel.read_bytes(),original)
+                    link.unlink()
+
+    def test_public_build_input_preflight(self):
+        def snapshot(path):
+            return {p.relative_to(path): (p.stat().st_ino, p.read_bytes() if p.is_file() else None)
+                    for p in path.rglob('*')}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)/'checkout'
+            for name in inventory('repo'):
+                dest = checkout/name; dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT/name, dest)
+            sdk = checkout/PKG.relative_to(ROOT)
+            shutil.copytree(PKG/'dist', sdk/'dist')
+            (sdk/'dist/preexisting').write_bytes(b'preserve this dist')
+
+            def rejected(command):
+                result = subprocess.run(['npm','run',command], cwd=checkout, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('build_preflight', result.stderr)
+                self.assertNotIn('node scripts/build.mjs', result.stdout)
+                self.assertFalse((checkout/'artifacts').exists())  # no publication or receipt
+
+            for directory in (sdk.parent, sdk):
+                sentinel = Path(tmp)/'sentinel-tree'
+                directory.rename(sentinel); directory.symlink_to(sentinel, target_is_directory=True)
+                before = snapshot(sentinel)
+                for command in ('pack:sdk','kit'):
+                    with self.subTest(directory=directory.name, command=command):
+                        rejected(command)
+                        self.assertEqual(snapshot(sentinel), before)
+                directory.unlink(); sentinel.rename(directory)
+
+            # Identical bytes must not make an unsafe source trustworthy to check_zip.
+            for source in (checkout/'kit/README.md', checkout/'kit/example/demo.js', sdk/'API.md'):
+                sentinel = Path(tmp)/'outside'; original = source.read_bytes()
+                source.rename(sentinel); source.symlink_to(sentinel)
+                rejected('kit')
+                result = subprocess.run([sys.executable,'-B','-c',
+                    "import sys; sys.path.insert(0,'scripts'); from artifacts import check_zip; check_zip(sys.stdin.buffer.read())"],
+                    cwd=checkout, input=self.kit, capture_output=True)
+                self.assertNotEqual(result.returncode, 0); self.assertIn(b'Too many levels', result.stderr)
+                self.assertEqual(sentinel.read_bytes(), original)
+                source.unlink(); sentinel.rename(source)
+
+    def test_receipt_paths_and_symlink(self):
+        release=runpy.run_path(str(ROOT/'scripts/verify-release.py'))
+        select=release['receipt_path']; publish=release['publish_receipt']
+        with tempfile.TemporaryDirectory() as tmp:
+            parent=Path(tmp); received=parent/'input'; received.mkdir()
+            sentinel=parent/'sentinel'; original=b'unchanged\x00'; sentinel.write_bytes(original)
+            trusted=parent/'trusted'; trusted.mkdir()
+            link=trusted/'preview-accept-receipt.json'; link.symlink_to(sentinel)
+            alias=parent/'alias'; alias.symlink_to(received,target_is_directory=True)
+            for output in (None,received,received/'nested',alias/'nested',trusted,sentinel):
+                with self.subTest(output=output), self.assertRaises(ValueError):select(output,received)
+            with self.assertRaisesRegex(ValueError,'not a regular file'):
+                publish(trusted,link.name,{},fresh=False)
+            self.assertTrue(link.is_symlink()); self.assertEqual(list(trusted.iterdir()),[link])
+            self.assertEqual(sentinel.read_bytes(),original); self.assertEqual(list(received.iterdir()),[])
+
+    def test_bad_tar(self):
+        for name in ('../outside','package/extra','package/index.d.ts'):
+            buf=io.BytesIO()
+            with tarfile.open(fileobj=buf,mode='w:gz') as dest,tarfile.open(fileobj=io.BytesIO(self.pack)) as src:
+                for member in src:dest.addfile(member,src.extractfile(member))
+                dest.addfile(tarfile.TarInfo(name))
+            with self.assertRaises(ValueError):check_pack(buf.getvalue())
+        with self.assertRaises(ValueError):check_pack(gzip.compress(gzip.decompress(self.pack).replace(b'MIT License',b'MIT LicensX',1)))
+
+    def test_symlink(self):
+        link=Path(self.tmp.name)/'link';link.symlink_to(ZIP)
+        with self.assertRaises(OSError):archive_bytes(link)
+
+if __name__=='__main__':
+    if len(sys.argv)==3:exercise(archive_bytes(sys.argv[1]),archive_bytes(sys.argv[2]))
+    else:unittest.main()

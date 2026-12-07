@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dora.example/schemas/quote-operation/v1/coverage-v1.schema.json",
+  "title": "Quote Operation V1 focused coverage row",
+  "$ref": "common-v1.schema.json#/$defs/coverage"
+}

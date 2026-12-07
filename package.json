@@ -1,0 +1,26 @@
+{
+  "name": "quote-cards",
+  "version": "0.1.0-alpha.7",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": "22.x",
+    "npm": "10.x"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "source": "node scripts/verify-source.mjs",
+    "contracts": "node scripts/check-contracts.mjs",
+    "typecheck": "tsc --noEmit --strict --lib es2022,dom --module nodenext test/types.ts",
+    "test": "npm run build && node --test test/*.test.mjs && python3 test/artifacts.py",
+    "pack:sdk": "python3 scripts/build-kit.py --build --sdk",
+    "kit": "python3 scripts/build-kit.py --build",
+    "verify:release": "python3 scripts/verify-release.py"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.63.0",
+    "typescript": "5.9.3"
+  }
+}

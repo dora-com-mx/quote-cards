@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dora.example/schemas/quote-operation/v1/operation-public-v1.schema.json",
+  "title": "Quote Operation V1 public GET response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "quote_operation_id", "state", "terminal", "quote_stage", "snapshot_version", "snapshot_hash", "effective_inputs", "field_provenance", "output_status", "frequency_runs", "carrier_attempts", "quote_data", "final_comparison", "retryable", "poll_after_ms", "warnings", "trace_id", "created_at", "updated_at", "terminal_at"],
+  "properties": {
+    "contract_version": {"const": "quote-operation.v1"},
+    "quote_operation_id": {"$ref": "common-v1.schema.json#/$defs/opaque_id"},
+    "state": {"enum": ["accepted", "dispatching", "in_progress", "reconciling", "completed", "complete_with_frequency_errors", "failed", "indeterminate"]},
+    "terminal": {"type": "boolean"},
+    "quote_stage": {"enum": ["provisional", "final"]},
+    "snapshot_version": {"type": ["integer", "null"], "minimum": 1, "maximum": 2147483647},
+    "snapshot_hash": {"oneOf": [{"$ref": "common-v1.schema.json#/$defs/sha256"}, {"type": "null"}]},
+    "effective_inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vehicle", "risk", "payment_frequencies", "carrier_selection"],
+      "properties": {
+        "vehicle": {"$ref": "common-v1.schema.json#/$defs/vehicle"},
+        "risk": {"$ref": "common-v1.schema.json#/$defs/risk_public"},
+        "payment_frequencies": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": {"$ref": "common-v1.schema.json#/$defs/frequency"}},
+        "carrier_selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "carrier_ids"],
+          "properties": {
+            "mode": {"enum": ["product_default", "explicit"]},
+            "carrier_ids": {"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": {"$ref": "common-v1.schema.json#/$defs/canonical_id"}}
+          }
+        }
+      }
+    },
+    "field_provenance": {"$ref": "common-v1.schema.json#/$defs/field_provenance"},
+    "output_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quote_data", "recommendation", "quote_cards", "customer_text", "report", "pdf"],
+      "properties": {
+        "quote_data": {"enum": ["pending", "ready", "failed"]},
+        "recommendation": {"$ref": "common-v1.schema.json#/$defs/output_result_state"},
+        "quote_cards": {"$ref": "common-v1.schema.json#/$defs/output_result_state"},
+        "customer_text": {"$ref": "common-v1.schema.json#/$defs/output_result_state"},
+        "report": {"$ref": "common-v1.schema.json#/$defs/output_result_state"},
+        "pdf": {"$ref": "common-v1.schema.json#/$defs/output_result_state"}
+      }
+    },
+    "frequency_runs": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "common-v1.schema.json#/$defs/frequency_run"}},
+    "carrier_attempts": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "common-v1.schema.json#/$defs/carrier_attempt"}},
+    "quote_data": {"oneOf": [{"$ref": "common-v1.schema.json#/$defs/quote_data"}, {"type": "null"}]},
+    "final_comparison": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["state", "provisional_snapshot_version", "provisional_snapshot_hash", "final_snapshot_version", "final_snapshot_hash", "changes", "acknowledgement_required", "acknowledgement"],
+      "properties": {
+        "state": {"enum": ["pending", "unchanged", "material_change", "unavailable"]},
+        "provisional_snapshot_version": {"type": "integer", "minimum": 1},
+        "provisional_snapshot_hash": {"$ref": "common-v1.schema.json#/$defs/sha256"},
+        "final_snapshot_version": {"type": ["integer", "null"], "minimum": 1},
+        "final_snapshot_hash": {"oneOf": [{"$ref": "common-v1.schema.json#/$defs/sha256"}, {"type": "null"}]},
+        "changes": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "classification"],
+            "properties": {
+              "field": {"type": "string", "pattern": "^[a-z][a-z0-9_.]{0,127}$"},
+              "classification": {"enum": ["unchanged", "changed", "unavailable"]}
+            }
+          }
+        },
+        "acknowledgement_required": {"type": "boolean"},
+        "acknowledgement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "at", "actor_ref"],
+          "properties": {
+            "state": {"enum": ["not_required", "pending", "accepted", "declined"]},
+            "at": {"oneOf": [{"$ref": "common-v1.schema.json#/$defs/timestamp"}, {"type": "null"}]},
+            "actor_ref": {"oneOf": [{"$ref": "common-v1.schema.json#/$defs/opaque_id"}, {"type": "null"}]}
+          }
+        }
+      }
+    },
+    "retryable": {"type": "boolean"},
+    "poll_after_ms": {"type": ["integer", "null"], "minimum": 250, "maximum": 30000},
+    "warnings": {"type": "array", "maxItems": 100, "items": {"$ref": "common-v1.schema.json#/$defs/safe_text"}},
+    "trace_id": {"$ref": "common-v1.schema.json#/$defs/opaque_id"},
+    "created_at": {"$ref": "common-v1.schema.json#/$defs/timestamp"},
+    "updated_at": {"$ref": "common-v1.schema.json#/$defs/timestamp"},
+    "terminal_at": {"oneOf": [{"$ref": "common-v1.schema.json#/$defs/timestamp"}, {"type": "null"}]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"enum": ["completed", "complete_with_frequency_errors", "failed", "indeterminate"]}}},
+      "then": {
+        "properties": {
+          "terminal": {"const": true},
+          "snapshot_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+          "snapshot_hash": {"$ref": "common-v1.schema.json#/$defs/sha256"},
+          "quote_data": {"$ref": "common-v1.schema.json#/$defs/quote_data"},
+          "poll_after_ms": {"type": "null"},
+          "terminal_at": {"$ref": "common-v1.schema.json#/$defs/timestamp"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"state": {"enum": ["accepted", "dispatching", "in_progress", "reconciling"]}}},
+      "then": {"properties": {"terminal": {"const": false}, "terminal_at": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "reconciling"}}},
+      "then": {
+        "properties": {
+          "snapshot_version": {"type": "null"},
+          "snapshot_hash": {"type": "null"},
+          "quote_data": {"type": "null"},
+          "poll_after_ms": {"type": "integer", "minimum": 250, "maximum": 30000}
+        }
+      }
+    }
+  ]
+}

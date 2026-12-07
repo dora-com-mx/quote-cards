@@ -1,0 +1,123 @@
+.dora-quote-cards{
+  --qc-ink: #10214a;
+  --qc-muted: #667085;
+  --qc-line: rgba(16, 33, 74, .14);
+  --qc-card: #fff;
+  --qc-canvas: #f7f9fd;
+  --qc-purple: #5e35e6;
+  --qc-purple-soft: #eee9ff;
+  --qc-success: #067647;
+  --qc-danger: #b42318;
+  color: var(--qc-ink);
+  font: 1rem/1.4 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  min-width: 0;
+  max-width: 100%;
+}
+.dora-quote-cards[data-theme="high-contrast"]{ --qc-line: #10214a; --qc-purple: #4020bd; }
+.dora-quote-cards, .dora-quote-cards *{ box-sizing: border-box; }
+.dora-quote-cards .quote-card-grid{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); justify-items: center; gap: 20px; min-width: 0; max-width: 100%; }
+.dora-quote-cards .quote-card{ width: 100%; max-width: 390px; min-width: 0; overflow: clip; border: 1px solid var(--qc-line); border-radius: 24px; background: var(--qc-card); box-shadow: 0 18px 46px rgba(16,33,74,.14); color: var(--qc-ink); }
+.dora-quote-cards .quote-card:focus-visible{ outline: 4px solid rgba(94,53,230,.32); outline-offset: 3px; }
+.dora-quote-cards .quote-card-head{ padding: 16px; border-radius: 23px 23px 0 0; background: var(--qc-ink); color: #fff; }
+.dora-quote-cards .quote-card-identity{ min-width: 0; padding-right: 4px; }
+.dora-quote-cards .quote-card-carrier, .dora-quote-cards .quote-card-product{ display: block; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-carrier{ font-size: 1rem; font-weight: 900; }
+.dora-quote-cards .quote-card-product{ margin-top: 3px; color: rgba(255,255,255,.78); font-size: .85rem; font-weight: 700; }
+.dora-quote-cards .quote-card-head{ display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.dora-quote-cards .quote-card-price{ grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr); align-items: end; gap: 8px; margin-top: 8px; min-width: 0; }
+.dora-quote-cards .quote-card-price-copy{ min-width: 0; }
+.dora-quote-cards .quote-card-price-value{ display: block; min-width: 0; font-size: clamp(1.8rem, 8vw, 2.25rem); line-height: 1; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-price-meta{ display: block; margin-top: 6px; color: rgba(255,255,255,.78); font-size: .72rem; font-weight: 700; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-icon-actions{ display: flex; align-items: start; justify-self: start; max-width: 100%; gap: 6px; }
+.dora-quote-cards .quote-card-icon-action, .dora-quote-cards .quote-card-help, .dora-quote-cards .quote-card-close{ min-width: 44px; min-height: 44px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: .7rem; font-weight: 800; cursor: pointer; }
+.dora-quote-cards .quote-card-icon-action{ width: auto; min-width: 70px; padding: 4px 10px; white-space: nowrap; }
+.dora-quote-cards .quote-card-frequency{ display: flex; justify-self: start; min-height: 44px; padding: 3px; border: 1px solid rgba(255,255,255,.38); border-radius: 999px; }
+.dora-quote-cards .quote-card-frequency-tab{ min-width: 58px; min-height: 44px; padding: 6px 9px; border: 0; border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: .76rem; font-weight: 800; }
+.dora-quote-cards .quote-card-frequency-tab[aria-pressed="true"]{ background: #fff; color: var(--qc-ink); }
+.dora-quote-cards .quote-card-frequency-static{ margin: 0; align-self: center; font-size: .78rem; font-weight: 800; }
+.dora-quote-cards .quote-card-payment-schedule{ grid-column: 1 / -1; display: grid; gap: 3px; margin: 6px 0 0; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.22); }
+.dora-quote-cards .quote-card-payment-row, .dora-quote-cards .quote-card-price-grid > div{ display: grid; grid-template-columns: minmax(0,1fr) minmax(0,60%); gap: 12px; }
+.dora-quote-cards .quote-card-payment-row dt, .dora-quote-cards .quote-card-payment-row dd, .dora-quote-cards .quote-card-price-grid dt, .dora-quote-cards .quote-card-price-grid dd{ margin: 0; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-payment-row dt{ min-width: 0; }
+.dora-quote-cards .quote-card-payment-row{ font-size: .76rem; }
+.dora-quote-cards .quote-card-payment-row dd{ min-width: 0; font-weight: 850; text-align: right; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-coverages{ padding: 8px 16px 4px; }
+.dora-quote-cards .quote-card-coverage-list{ margin: 0; }
+.dora-quote-cards .quote-card-coverage{ display: grid; grid-template-columns: minmax(120px,1fr) minmax(100px,50%); align-items: center; gap: 8px; min-height: 48px; border-top: 1px solid var(--qc-line); }
+.dora-quote-cards .quote-card-coverage:first-child{ border-top: 0; }
+.dora-quote-cards .quote-card-coverage dt{ position: relative; min-width: 0; padding-right: 44px; font-size: .82rem; font-weight: 760; overflow-wrap: break-word; }
+.dora-quote-cards .quote-card-coverage dd{ min-width: 0; margin: 0; text-align: right; font-size: .82rem; font-weight: 900; overflow-wrap: break-word; }
+.dora-quote-cards .quote-card-coverage.status-covered dd{ color: var(--qc-success); }
+.dora-quote-cards .quote-card-coverage.status-not_covered dd{ color: var(--qc-danger); }
+.dora-quote-cards .quote-card-coverage.status-unknown dd{ color: var(--qc-muted); }
+.dora-quote-cards .quote-card-coverage.status-not_comparable dd{ color: #5b48a1; font-style: italic; }
+.dora-quote-cards .quote-card-help{ position: absolute; top: 50%; right: 0; width: 44px; height: 44px; padding: 0; transform: translateY(-50%); color: var(--qc-ink); }
+.dora-quote-cards .quote-card-help-note{ position: absolute; z-index: 3; top: calc(100% + 4px); left: 0; width: min(260px, calc(100vw - 48px)); padding: 10px; border: 1px solid var(--qc-line); border-radius: 10px; background: #fff; box-shadow: 0 12px 30px rgba(16,33,74,.18); font-weight: 500; }
+.dora-quote-cards .quote-card-details-trigger{ width: calc(100% - 32px); min-height: 44px; margin: 4px 16px 0; padding: 10px; border: 0; background: transparent; color: var(--qc-purple); font: inherit; font-weight: 850; text-decoration: underline; text-underline-offset: 3px; }
+.dora-quote-cards .quote-card-actions{ display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 14px 16px 16px; }
+.dora-quote-cards .quote-card-action, .dora-quote-cards .quote-card-continue{ width: 100%; min-height: 52px; padding: 11px 14px; border: 1px solid var(--qc-line); border-radius: 26px; background: #fff; color: var(--qc-ink); font: inherit; font-weight: 900; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-primary, .dora-quote-cards .quote-card-continue{ border-color: transparent; background: var(--qc-ink); color: #fff; }
+.dora-quote-cards .quote-card-compare.is-selected{ border-color: #6b47dd; background: var(--qc-purple-soft); color: #46328f; }
+.dora-quote-cards .quote-card-dialog{ width: min(920px, calc(100% - 24px)); max-width: 920px; max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 22px; color: var(--qc-ink); background: #fff; box-shadow: 0 24px 70px rgba(16,33,74,.24); }
+.dora-quote-cards .quote-card-dialog::backdrop{ background: rgba(7,14,32,.58); }
+.dora-quote-cards .quote-card-dialog-flow{ max-height: calc(100dvh - 24px); overflow: auto; padding: 0 20px 20px; }
+.dora-quote-cards .quote-card-dialog-head{ position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; margin: 0 -20px; padding: 16px 20px; background: #fff; border-bottom: 1px solid var(--qc-line); }
+.dora-quote-cards .quote-card-dialog-head h2{ margin: 0; font-size: clamp(1.1rem,4vw,1.55rem); overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-close{ width: 44px; padding: 0; color: var(--qc-ink); font-size: 1.5rem; }
+.dora-quote-cards .quote-card-detail-section{ min-width: 0; padding-top: 18px; }
+.dora-quote-cards .quote-card-detail-section h3{ margin: 0 0 10px; }
+.dora-quote-cards .quote-card-detail-coverage-fact{ padding: 10px 0; border-top: 1px solid var(--qc-line); }
+.dora-quote-cards .quote-card-detail-coverage-fact h4, .dora-quote-cards .quote-card-detail-coverage-fact p, .dora-quote-cards .quote-card-detail-coverage-fact ul{ margin: 3px 0; }
+.dora-quote-cards .quote-card-price-grid{ display: grid; gap: 7px; margin: 0 0 16px; }
+.dora-quote-cards .quote-card-price-grid dd{ min-width: 0; font-weight: 900; text-align: right; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-coverage-legend{ display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 10px; color: var(--qc-muted); font-size: .75rem; }
+.dora-quote-cards .comparison-coverage-legend{ position: static; top: auto; z-index: auto; margin-top: 0; background: transparent; }
+.dora-quote-cards .product-comparison-scroll, .dora-quote-cards .quote-card-cross-comparison-scroll{ width: 100%; overflow-x: auto; overscroll-behavior-x: contain; border-radius: 14px; scrollbar-width: thin; }
+.dora-quote-cards .product-comparison-scroll:focus-visible, .dora-quote-cards .quote-card-cross-comparison-scroll:focus-visible{ outline: 3px solid rgba(94,53,230,.38); outline-offset: 2px; }
+.dora-quote-cards .quote-card-compare-table{ width: 100%; min-width: 520px; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: 1px solid var(--qc-line); border-radius: 14px; overflow: clip; }
+.dora-quote-cards .quote-card-compare-table .compare-label-col{ width: 30%; }
+.dora-quote-cards .quote-card-compare-table .compare-offer-col{ width: auto; }
+.dora-quote-cards .quote-card-compare-table th, .dora-quote-cards .quote-card-compare-table td{ padding: 11px 10px; border-right: 1px solid var(--qc-line); border-bottom: 1px solid var(--qc-line); background: #fff; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-compare-table tr > :last-child{ border-right: 0; }
+.dora-quote-cards .quote-card-compare-table tbody tr:last-child > *{ border-bottom: 0; }
+.dora-quote-cards .quote-card-compare-table .row-label{ background: #f6f7fb; font-weight: 900; }
+.dora-quote-cards .quote-card-compare-table .identity-cell{ background: var(--qc-ink); color: #fff; text-align: center; }
+.dora-quote-cards .quote-card-compare-table .compare-carrier, .dora-quote-cards .quote-card-compare-table .compare-header-price, .dora-quote-cards .selected-product-badge{ display: block; min-width: 0; overflow-wrap: anywhere; }
+.dora-quote-cards .compare-frequency-label{ display: block; margin-top: 4px; color: rgba(255,255,255,.78); font-size: .7rem; font-weight: 750; }
+.dora-quote-cards .quote-card-compare-table .compare-header-price{ margin-top: 6px; }
+.dora-quote-cards .quote-card-compare-table .is-selected-product{ background: #f3efff; box-shadow: inset 2px 0 #c9bbff, inset -2px 0 #c9bbff; }
+.dora-quote-cards .quote-card-compare-table th.is-selected-product{ background: #5b3fd1; color: #fff; }
+.dora-quote-cards .selected-product-badge{ margin-top: 5px; font-size: .68rem; }
+.dora-quote-cards .product-comparison-table thead th{ position: static; }
+.dora-quote-cards .product-comparison-sticky-head{ position: sticky; top: 64px; z-index: 7; height: 0; overflow: visible; }
+.dora-quote-cards .product-comparison-sticky-head[hidden]{ display: none; }
+.dora-quote-cards .product-comparison-sticky-head-scroll{ width: 100%; overflow: hidden; border-radius: 14px 14px 0 0; background: #fff; box-shadow: 0 10px 18px rgba(16,33,74,.08); pointer-events: none; }
+.dora-quote-cards .product-comparison-sticky-table{ border-radius: 14px 14px 0 0; }
+.dora-quote-cards .quote-card-comparison{ min-width: 0; margin-bottom: 20px; padding: 16px; border: 1px solid var(--qc-line); border-radius: 18px; background: var(--qc-canvas); }
+.dora-quote-cards .quote-card-comparison-heading{ display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px; }
+.dora-quote-cards .quote-card-comparison-heading h2{ margin: 0 0 10px; }
+.dora-quote-cards .quote-card-sr-only{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.dora-quote-cards button:focus-visible{ outline: 3px solid rgba(94,53,230,.45); outline-offset: 2px; }
+
+.dora-quote-cards .quote-card-detail-payment-schedule { margin: 0 0 16px; padding: 12px 0 0; border-top-color: var(--qc-line); }
+.dora-quote-cards .quote-card-detail-payment-schedule .quote-card-payment-row { font-size: .86rem; }
+@media (max-width: 480px){
+  .dora-quote-cards .quote-card-grid{ grid-template-columns: minmax(0,1fr); }
+  .dora-quote-cards .quote-card{ border-radius: 20px; }
+  .dora-quote-cards .quote-card-head{ grid-template-columns: minmax(0,1fr); }
+  .dora-quote-cards .quote-card-icon-actions{ grid-row: auto; grid-column: 1; justify-self: start; }
+  .dora-quote-cards .quote-card-identity{ padding-right: 4px; }
+  .dora-quote-cards .quote-card-price{ grid-template-columns: minmax(0,1fr); }
+  .dora-quote-cards .quote-card-frequency, .dora-quote-cards .quote-card-frequency-static{ justify-self: start; }
+  .dora-quote-cards .quote-card-price-value{ font-size: clamp(1.65rem, 8.75vw, 2.2rem); }
+  .dora-quote-cards .quote-card-coverage{ grid-template-columns: minmax(120px,1fr) minmax(100px,50%); }
+  .dora-quote-cards .quote-card-actions{ gap: 8px; padding-inline: 12px; }
+  .dora-quote-cards .quote-card-dialog-flow{ padding-inline: 12px; }
+  .dora-quote-cards .quote-card-dialog-head{ margin-inline: -12px; padding-inline: 12px; }
+  .dora-quote-cards .quote-card-compare-table{ min-width: 470px; }
+  .dora-quote-cards .product-comparison-table tr > :first-child{ position: sticky; left: 0; z-index: 2; box-shadow: 8px 0 12px -12px rgba(16,33,74,.72); }
+  .dora-quote-cards .product-comparison-table thead tr > :first-child{ z-index: 6; }
+}
+@media (prefers-reduced-motion: reduce){
+  .dora-quote-cards *, .dora-quote-cards *::before, .dora-quote-cards *::after{ scroll-behavior: auto !important; transition-duration: .001ms !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
+}

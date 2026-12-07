@@ -1,0 +1,29 @@
+{
+  "name": "@dora/quote-cards-sdk",
+  "version": "0.1.0-alpha.7",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./index.d.ts",
+  "style": "./dist/quote-cards.css",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/quote-cards.css"
+  },
+  "files": [
+    "dist",
+    "index.d.ts",
+    "README.md",
+    "API.md",
+    "RELEASE.md",
+    "contracts"
+  ],
+  "sideEffects": [
+    "./dist/quote-cards.css"
+  ],
+  "license": "MIT"
+}

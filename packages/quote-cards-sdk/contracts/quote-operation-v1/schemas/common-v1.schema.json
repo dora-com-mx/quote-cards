@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dora.example/schemas/quote-operation/v1/common-v1.schema.json",
+  "title": "Quote Operation V1 common public types",
+  "$defs": {
+    "canonical_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "opaque_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "minLength": 8,
+      "maxLength": 128
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[!-~]+$",
+      "minLength": 16,
+      "maxLength": 128,
+      "description": "Opaque printable ASCII; no whitespace, controls, or Unicode."
+    },
+    "money_minor": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,17})$",
+      "maxLength": 18,
+      "description": "Nonnegative MXN minor units as canonical decimal-free ASCII base-10, bounded to 18 digits; no signs, decimals, exponents, booleans, or leading zeros."
+    },
+    "postal_code": {
+      "type": "string",
+      "pattern": "^[0-9]{5}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?Z$"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "safe_text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "provenance": {
+      "enum": ["customer_explicit", "catalog_derived", "product_default", "provisional_default", "derived_from_age", "server_generated", "estimated", "carrier_returned"]
+    },
+    "request_provenance": {
+      "enum": ["customer_explicit", "catalog_derived", "product_default", "provisional_default", "derived_from_age", "server_generated", "estimated"]
+    },
+    "frequency": {"enum": ["Contado", "Mensual"]},
+    "output_request_state": {"enum": ["required", "optional", "excluded"]},
+    "reserved_output_request_state": {"enum": ["optional", "excluded"]},
+    "output_result_state": {"enum": ["pending", "ready", "unsupported", "failed", "excluded"]},
+    "safe_error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "retryable"],
+      "properties": {
+        "code": {"$ref": "#/$defs/canonical_id"},
+        "retryable": {"type": "boolean"},
+        "message": {"$ref": "#/$defs/safe_text"}
+      }
+    },
+    "vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["catalog_id", "catalog_version", "year", "make", "model", "trim", "unit_type"],
+      "properties": {
+        "catalog_id": {"$ref": "#/$defs/opaque_id"},
+        "catalog_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "year": {"type": "integer", "minimum": 1980, "maximum": 2100},
+        "make": {"type": "string", "minLength": 1, "maxLength": 80},
+        "model": {"type": "string", "minLength": 1, "maxLength": 120},
+        "trim": {"type": "string", "minLength": 1, "maxLength": 200},
+        "unit_type": {"const": "Auto"}
+      }
+    },
+    "risk_public": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["postal_code", "effective_date", "age", "gender", "marital_status", "usage", "segment", "customer_type", "unit_type", "cargo_type"],
+      "properties": {
+        "postal_code": {"$ref": "#/$defs/postal_code"},
+        "effective_date": {"$ref": "#/$defs/date"},
+        "age": {"type": "integer", "minimum": 18, "maximum": 100},
+        "gender": {"enum": ["H", "M"]},
+        "marital_status": {"enum": ["Soltero", "Casado", "Divorciado", "Otro"]},
+        "usage": {"enum": ["Particular", "Comercial", "Carga"]},
+        "segment": {"enum": ["Usado", "Nuevo"]},
+        "customer_type": {"enum": ["PF", "PM"]},
+        "unit_type": {"const": "Auto"},
+        "cargo_type": {"type": ["string", "null"], "enum": ["A", "B", null]}
+      }
+    },
+    "field_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 32,
+      "patternProperties": {
+        "^[a-z][a-z0-9_]{0,63}$": {"$ref": "#/$defs/request_provenance"}
+      }
+    },
+    "coverage_limit": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "currency"],
+          "properties": {
+            "kind": {"const": "money"},
+            "value": {"$ref": "#/$defs/money_minor"},
+            "currency": {"const": "MXN"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "currency"],
+          "properties": {
+            "kind": {"const": "text"},
+            "value": {"type": "string", "minLength": 1, "maxLength": 120},
+            "currency": {"type": "null"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "currency"],
+          "properties": {
+            "kind": {"const": "unlimited"},
+            "value": {"type": "null"},
+            "currency": {"type": "null"}
+          }
+        }
+      ]
+    },
+    "coverage_deductible": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "currency"],
+          "properties": {
+            "kind": {"const": "percent_basis_points"},
+            "value": {"type": "integer", "minimum": 0, "maximum": 10000},
+            "currency": {"type": "null"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "currency"],
+          "properties": {
+            "kind": {"const": "money"},
+            "value": {"$ref": "#/$defs/money_minor"},
+            "currency": {"const": "MXN"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "currency"],
+          "properties": {
+            "kind": {"const": "text"},
+            "value": {"type": "string", "minLength": 1, "maxLength": 120},
+            "currency": {"type": "null"}
+          }
+        }
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage_id", "label", "status", "comparability", "limit", "deductible", "valuation_basis", "conditions", "exclusions"],
+      "properties": {
+        "coverage_id": {"$ref": "#/$defs/canonical_id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 120},
+        "status": {"enum": ["covered", "not_covered", "unknown", "not_comparable"]},
+        "comparability": {"enum": ["comparable", "not_comparable"]},
+        "limit": {"$ref": "#/$defs/coverage_limit"},
+        "deductible": {"$ref": "#/$defs/coverage_deductible"},
+        "valuation_basis": {"type": ["string", "null"], "maxLength": 200},
+        "conditions": {"type": "array", "maxItems": 50, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
+        "exclusions": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 1000}}
+      }
+    },
+    "payment_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "amount"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1, "maximum": 60},
+        "amount": {"$ref": "#/$defs/money_minor"},
+        "due_date": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]}
+      }
+    },
+    "payment_schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["payment_count", "first_payment", "subsequent_payment", "payments", "sum_matches_carrier_premium"],
+      "properties": {
+        "payment_count": {"type": "integer", "minimum": 1, "maximum": 60},
+        "first_payment": {"$ref": "#/$defs/money_minor"},
+        "subsequent_payment": {"oneOf": [{"$ref": "#/$defs/money_minor"}, {"type": "null"}]},
+        "payments": {"type": "array", "minItems": 1, "maxItems": 60, "items": {"$ref": "#/$defs/payment_entry"}},
+        "sum_matches_carrier_premium": {"const": true}
+      }
+    },
+    "premium_component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "label", "amount"],
+      "properties": {
+        "code": {"$ref": "#/$defs/canonical_id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 120},
+        "amount": {"$ref": "#/$defs/money_minor"}
+      }
+    },
+    "offer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offer_id", "carrier_id", "package_id", "frequency_run_id", "carrier_attempt_id", "frequency", "vehicle_catalog_id", "risk_fingerprint", "comparability", "currency", "carrier_premium", "customer_price", "merchant_subsidy", "price_reconciled", "payment_schedule", "premium_components", "coverages", "exclusions", "warnings"],
+      "properties": {
+        "offer_id": {"$ref": "#/$defs/opaque_id"},
+        "carrier_id": {"$ref": "#/$defs/canonical_id"},
+        "package_id": {"$ref": "#/$defs/opaque_id"},
+        "frequency_run_id": {"$ref": "#/$defs/opaque_id"},
+        "carrier_attempt_id": {"$ref": "#/$defs/opaque_id"},
+        "frequency": {"$ref": "#/$defs/frequency"},
+        "vehicle_catalog_id": {"$ref": "#/$defs/opaque_id"},
+        "risk_fingerprint": {"$ref": "#/$defs/sha256"},
+        "comparability": {"enum": ["comparable", "limited", "not_comparable"]},
+        "currency": {"const": "MXN"},
+        "carrier_premium": {"$ref": "#/$defs/money_minor"},
+        "customer_price": {"oneOf": [{"$ref": "#/$defs/money_minor"}, {"type": "null"}]},
+        "merchant_subsidy": {"oneOf": [{"$ref": "#/$defs/money_minor"}, {"type": "null"}]},
+        "price_reconciled": {"type": "boolean", "description": "True only when optional customer_price plus merchant_subsidy equals carrier_premium, or both are null."},
+        "payment_schedule": {"$ref": "#/$defs/payment_schedule"},
+        "premium_components": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/premium_component"}},
+        "coverages": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/coverage"}},
+        "exclusions": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 1000}},
+        "warnings": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/safe_text"}}
+      }
+    },
+    "frequency_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frequency_run_id", "frequency", "state", "carrier_attempt_ids", "offer_ids", "warnings"],
+      "properties": {
+        "frequency_run_id": {"$ref": "#/$defs/opaque_id"},
+        "frequency": {"$ref": "#/$defs/frequency"},
+        "state": {"enum": ["planned", "in_progress", "reconciling", "succeeded", "partial", "no_result", "failed", "indeterminate"]},
+        "carrier_attempt_ids": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/opaque_id"}},
+        "offer_ids": {"type": "array", "maxItems": 500, "uniqueItems": true, "items": {"$ref": "#/$defs/opaque_id"}},
+        "warnings": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/safe_text"}}
+      }
+    },
+    "carrier_attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["carrier_attempt_id", "frequency_run_id", "carrier_id", "frequency", "state", "offer_ids", "reason", "error", "retryable", "dispatch_occurred", "reconciliation_deadline"],
+      "properties": {
+        "carrier_attempt_id": {"$ref": "#/$defs/opaque_id"},
+        "frequency_run_id": {"$ref": "#/$defs/opaque_id"},
+        "carrier_id": {"$ref": "#/$defs/canonical_id"},
+        "frequency": {"$ref": "#/$defs/frequency"},
+        "state": {"enum": ["planned", "dispatch_started", "reconciling", "succeeded", "no_result", "failed", "indeterminate", "skipped"]},
+        "offer_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/opaque_id"}},
+        "reason": {"type": ["string", "null"], "enum": ["frequency_not_supported", "lookup_pending", "lookup_exhausted", null]},
+        "error": {"oneOf": [{"$ref": "#/$defs/safe_error"}, {"type": "null"}]},
+        "retryable": {"type": "boolean"},
+        "dispatch_occurred": {"type": "boolean"},
+        "reconciliation_deadline": {"oneOf": [{"$ref": "#/$defs/timestamp"}, {"type": "null"}]}
+      }
+    },
+    "quote_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quote_operation_id", "snapshot_version", "snapshot_hash", "quote_stage", "currency", "vehicle", "risk", "field_provenance", "frequency_runs", "carrier_attempts", "offers", "warnings", "errors"],
+      "properties": {
+        "quote_operation_id": {"$ref": "#/$defs/opaque_id"},
+        "snapshot_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "snapshot_hash": {"$ref": "#/$defs/sha256"},
+        "quote_stage": {"enum": ["provisional", "final"]},
+        "currency": {"const": "MXN"},
+        "vehicle": {"$ref": "#/$defs/vehicle"},
+        "risk": {"$ref": "#/$defs/risk_public"},
+        "field_provenance": {"$ref": "#/$defs/field_provenance"},
+        "frequency_runs": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/$defs/frequency_run"}},
+        "carrier_attempts": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/carrier_attempt"}},
+        "offers": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/offer"}},
+        "warnings": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/safe_text"}},
+        "errors": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/safe_error"}}
+      }
+    }
+  }
+}

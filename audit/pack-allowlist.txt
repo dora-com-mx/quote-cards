@@ -1,0 +1,13 @@
+package/API.md
+package/LICENSE
+package/README.md
+package/RELEASE.md
+package/contracts/quote-operation-v1/manifest.json
+package/contracts/quote-operation-v1/schemas/common-v1.schema.json
+package/contracts/quote-operation-v1/schemas/coverage-v1.schema.json
+package/contracts/quote-operation-v1/schemas/operation-public-v1.schema.json
+package/dist/index.d.ts
+package/dist/index.js
+package/dist/quote-cards.css
+package/index.d.ts
+package/package.json

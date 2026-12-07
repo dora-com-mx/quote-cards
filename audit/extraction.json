@@ -1,0 +1,104 @@
+{
+  "release": "0.1.0-alpha.7 corrects the public product and repository identity. SDK tarball members retain normalized 0644 modes. Runtime behavior is unchanged apart from the VERSION literal.",
+  "files": [
+    {
+      "path": "packages/quote-cards-sdk/src/index.js",
+      "originPath": "packages/quote-cards-sdk/src/index.js",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "efa40d500063807cc73bb0c0cfd69448c5e1c6b4",
+      "originSha256": "cc265f34dff8740810d8ad6e0a89678a3a6d11f618601dc39fd14b0d216da202",
+      "sha256": "75fcd6ab685f4240094c05078e6f84adff15f1ec19fb4e89374df0663e229859",
+      "change": "VERSION bumped to 0.1.0-alpha.7; resolve each offer frequency before rendering cards and comparison on mount/update; identify cross-offer columns by carrier and product."
+    },
+    {
+      "path": "packages/quote-cards-sdk/index.d.ts",
+      "originPath": "packages/quote-cards-sdk/index.d.ts",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "601ffbb970a34b6e557820750866883caafbf1cb",
+      "originSha256": "5fd2715521a3312aee2eb8af4f4d80c12f060ca29767cd4acd12b8ce4a3c14b8",
+      "sha256": "92ee472be4b3914c447b020963423514b84236142b05ffba5389ee6e39555605",
+      "change": "VERSION literal only"
+    },
+    {
+      "path": "packages/quote-cards-sdk/src/styles.css",
+      "originPath": "packages/quote-cards-sdk/src/styles.css",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "187fc15af8d8d6320d124d9330554fbb9fb275f8",
+      "originSha256": "bd09cc5610bdc4d0d5496d8bf3a01852a14a39a2f10440d4df811e4234bde2a2",
+      "sha256": "bd09cc5610bdc4d0d5496d8bf3a01852a14a39a2f10440d4df811e4234bde2a2",
+      "change": "unchanged"
+    },
+    {
+      "path": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/common-v1.schema.json",
+      "originPath": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/common-v1.schema.json",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "acdf0f202433337ce469bebb178c08a6122bdf11",
+      "originSha256": "457810f619af3c67b8a38614b3a316c361768575b4410090b91bbe19b6bd561d",
+      "sha256": "457810f619af3c67b8a38614b3a316c361768575b4410090b91bbe19b6bd561d",
+      "change": "unchanged"
+    },
+    {
+      "path": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/coverage-v1.schema.json",
+      "originPath": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/coverage-v1.schema.json",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "28a28e6cffeae14f319ef3c7efdfe014ecbaedb0",
+      "originSha256": "8a1eccc23820e83a05afb7b6c81a5f7a73fe39106d967b83ff4d4de6909f348b",
+      "sha256": "8a1eccc23820e83a05afb7b6c81a5f7a73fe39106d967b83ff4d4de6909f348b",
+      "change": "unchanged"
+    },
+    {
+      "path": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/operation-public-v1.schema.json",
+      "originPath": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/operation-public-v1.schema.json",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "ff935c3157020bc5e0b1919b9332de816669126d",
+      "originSha256": "b9b404db4389ab53544e42d9aa6fac65daf050a5c8fa760bcb8aa13dbb5cfe5a",
+      "sha256": "b9b404db4389ab53544e42d9aa6fac65daf050a5c8fa760bcb8aa13dbb5cfe5a",
+      "change": "unchanged"
+    },
+    {
+      "path": "LICENSE",
+      "originPath": "LICENSE",
+      "commit": "46a600323c97c7f3b8962b8f1e3e032bac84bd77",
+      "blob": "06b21c73774e1ccb2ea3b884aab9408b04bcf5b0",
+      "originSha256": "1eba29aad5b39ef8ad2561105854605812a2e9dcb0554aeced5883e9a47c726f",
+      "sha256": "90b533d84605660d4b4b449c778ce3c15af85d67e67037fc13b123e04ec6a85b",
+      "change": "product copyright"
+    },
+    {
+      "path": "packages/quote-cards-sdk/API.md",
+      "originPath": "packages/quote-cards-sdk/API.md",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "dba05f3edecafe19c35e71f50768e86f93396ec3",
+      "originSha256": "64ea22f4ab4b380652ebe275776647ece03e06e5e976e398b0f2916695c58aa5",
+      "sha256": "ba5ac99afbaba13f03371aa60be12825d534660e112cf1e8126e0cfc36c4cf9e",
+      "change": "public standalone version and terminology; document frequency precedence and resolution before cards and comparison render"
+    },
+    {
+      "path": "test/types.ts",
+      "originPath": "tests/quote-cards-component-types.ts",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "3e54173bdaacf05d5f5734ad429fe00c244610e0",
+      "originSha256": "6ef0ba9f7fef00e847bcdf6b5aaca69ba73859379d0106ce7ecf54b6c14aa123",
+      "sha256": "4517d5c83d2998d6a8f06b02f580f9dd6e38a92bcb1d6e2cb3cbe2e63886a76c",
+      "change": "version literal"
+    },
+    {
+      "path": "packages/quote-cards-sdk/package.json",
+      "originPath": "packages/quote-cards-sdk/package.json",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "c4e25328dfe1fbb52689c16592a197ac37eb47db",
+      "originSha256": "d83711f8b4ab9b52f903336575ad6acaa620e7d389e24f7e1c1b8144ef4658a4",
+      "sha256": "e0a4f7db09e7fa02122e054d8e25002a7a3c28916d48e77e0f6bdceda4bc5afb",
+      "change": "public version and MIT license"
+    },
+    {
+      "path": "test/browser.test.mjs",
+      "originPath": "tests/quote-cards-component.test.mjs",
+      "commit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+      "blob": "cb2c4872b9cb89d581d14a57a8c5eb0b168f3385",
+      "originSha256": "aeb9f1085d96cc5461c26847ec0dfdbbb7736030c12e4145aec101e5b15893bf",
+      "sha256": "e1514a4dac65b906e58632d0195a46e70edafcebff4eb29b85e40a4a4accfbff",
+      "change": "loopback-only browser probes, synthetic carrier, standalone assertions; mount/update card and comparison frequency and shared-product header regressions"
+    }
+  ]
+}

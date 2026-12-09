@@ -12,8 +12,9 @@ RETIRED = b'at' + b'las'
 # Template suffixes and URL authorities have a separate, non-local base.
 POSIX = re.compile(rb'(?<![\w./}~+@$&#^\x80-\xff-])/(?:[\w.~%+@$&#^\x80-\xff-]+/)+[\w.~%+@$&#^\x80-\xff-]*')
 # A terminal path component needs no second slash. Bound the token to avoid
-# treating HTML end tags, arithmetic, and relative path components as roots.
-ROOT_FILE = re.compile(rb'(?:^|(?<=[\s\x00\x22\x27`(=:\[,<]))(\x2f[^/\s\x00\x22\x27`<>]+)(?=$|[\x00\s\x22\x27`<>])', re.M)
+# treating arithmetic and relative path components as roots. Shell operators
+# can introduce a new word without intervening whitespace.
+ROOT_FILE = re.compile(rb'(?:^|(?<=[\s\x00\x22\x27`(=:\[,<>|;&]))(\x2f[^/\s\x00\x22\x27`<>]+)(?=$|[\x00\s\x22\x27`<>])', re.M)
 # Quoted components can also contain whitespace, delimiters and punctuation.
 QUOTED_ROOT = re.compile(rb"""(["'`])(\x2f(?:(?!\1)[^\r\n\x00])+)\1""")
 HTML_TAGS = set(b'body h1 head html main p pre script section style title'.split())

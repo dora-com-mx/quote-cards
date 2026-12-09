@@ -96,7 +96,13 @@ class Archives(unittest.TestCase):
         # Exercise the actual source CLI and readers with matching member bytes:
         # a content mismatch is not evidence that the identity check ran.
         allowed = 'https://example.org/résumé.pdf relative/quote+cards </main>'.encode()
-        probes = [(allowed, False)]
+        probes = [(allowed, False),
+                  (b'printf hello >relative.txt; cat <docs/input', False),
+                  (b'curl https://example.org/a/b >output', False)]
+        root = b'/' + b'release-notes.txt'
+        for prefix in (b'printf hello >', b'printf hello > ', b'printf hello >>', b'cat <',
+                       b'printf hello 2>|', b'cat <<', b'cat input|', b'true;', b'true&&', b'(', b'out='):
+            probes.append((prefix + root + b'\n', True))
         for name in ('résumé.pdf', 'quote+cards', '🧾', '$quote@v2', 'a=b', 'with space'):
             token = b'/' + name.encode()
             probes.extend([(b'root="' + token + b'"', True), (b'path: ' + token, True)])
@@ -105,11 +111,12 @@ class Archives(unittest.TestCase):
             for path in ('scripts/artifacts.py', 'scripts/public_identity.py', 'package.json'):
                 dest=checkout/path; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(repo_bytes(ROOT/path))
             for data, rejected in probes:
-                with self.subTest(data=data):
+                with self.subTest(data=data, boundary='source'):
                     (checkout/'guide.md').write_bytes(data)
                     proc=subprocess.run([sys.executable,'-B','scripts/public_identity.py','guide.md'],cwd=checkout,capture_output=True)
                     self.assertEqual(proc.returncode != 0,rejected,proc.stderr)
                     if rejected:self.assertIn(b'non-public identity: guide.md',proc.stderr)
+                with self.subTest(data=data, boundary='TGZ'):
                     package_read=package_bytes
                     def member(path):
                         return data if path=='package/README.md' else package_read(path)
@@ -121,6 +128,7 @@ class Archives(unittest.TestCase):
                         if rejected:
                             with self.assertRaisesRegex(ValueError,'non-public identity: package/README'):check_pack(buf.getvalue())
                         else:check_pack(buf.getvalue())
+                with self.subTest(data=data, boundary='ZIP'):
                     files=kit_files(); files[KIT+'/'+'README.md']=data
                     with patch('artifacts.kit_files',return_value=files):
                         buf=io.BytesIO(); build_kit(buf)

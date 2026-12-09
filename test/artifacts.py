@@ -234,6 +234,17 @@ class Archives(unittest.TestCase):
             add('css', b'css', b'.x {background:url(ftp:'+slash*2+b'example.org/logo.svg)}', True)
             add('py', b'python', b'p = r"'+esc+slash+b'relative document"', False)
             add('py', b'python', b'p = "" "'+esc+b'x2freports"', True)
+            for prefix, reject in ((b'', True), (b'assets', False), (url, False)):
+                value = prefix + esc + b'u002fopt/review/logo.svg'
+                add('json', b'json', b'{"assets":[{"logo":"'+value+b'"}]}', reject)
+                for escape in (b'x2f', b'u002f'):
+                    script = b'const logo = "'+prefix+esc+escape+b'opt/review/logo.svg";'
+                    add('html', b'html', b'<ScRiPt type="module">\n'+script+b'\n</sCrIpT>', reject)
+            for update in (b'++', b'--'):
+                for expr in (b'a'+update, update+b'a'):
+                    add('js', b'js', b'const ratio = '+expr+b' '+slash+b' b;', False)
+                add('js', b'js', b'const ratio = a'+update+b' '+slash+b' b; const p = "'+path+b'";', True)
+            add('js', b'js', b'const matches = '+slash+b'[a/b]+'+slash+b'i.test(s);', False)
             for filename, source, data, rejected in cases:
                 with self.subTest(data=source, filename=filename, boundary='source'):
                     (checkout/filename).write_bytes(source)
@@ -259,6 +270,30 @@ class Archives(unittest.TestCase):
                         if rejected:
                             with self.assertRaisesRegex(ValueError,'non-public identity: '+KIT):check_zip(buf.getvalue())
                         else:check_zip(buf.getvalue())
+
+    def test_decoded_archive_members(self):
+        slash_escape = bytes([92])
+        for prefix, reject in ((b'', True), (b'assets', False)):
+            value = prefix + slash_escape + b'u002fopt/review/logo.svg'
+            raw = b'{"asset":"' + value + b'"}'
+            target = 'package/package.json'
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=io.BytesIO(self.pack)) as src, tarfile.open(fileobj=buf, mode='w:gz') as dest:
+                for entry in src:
+                    payload = raw if entry.name == target else src.extractfile(entry).read()
+                    entry.size = len(payload); dest.addfile(entry, io.BytesIO(payload))
+            with patch('artifacts.package_bytes', side_effect=lambda n: raw if n == target else package_bytes(n)):
+                if reject:
+                    with self.assertRaisesRegex(ValueError, 'non-public identity: '+target): check_pack(buf.getvalue())
+                else: check_pack(buf.getvalue())
+            for member, payload in [('example/index.html', b'<script>const logo="'+value+b'";</script>'),
+                                    ('contracts/quote-operation-v1/manifest.json', raw)]:
+                files = kit_files(); target = KIT+'/'+member; files[target] = payload
+                with patch('artifacts.kit_files', return_value=files):
+                    buf = io.BytesIO(); build_kit(buf)
+                    if reject:
+                        with self.assertRaisesRegex(ValueError, 'non-public identity: '+target): check_zip(buf.getvalue())
+                    else: check_zip(buf.getvalue())
 
     def test_undeclared_source_change(self):
         with tempfile.TemporaryDirectory() as tmp:

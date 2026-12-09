@@ -2,6 +2,7 @@
 import ast
 import html
 import io
+import json
 import os
 import re
 import subprocess
@@ -342,6 +343,9 @@ def code(text, name, css=False):
         ident = IDENT.match(text, i)
         if ident:
             operand = ident[0] in (b'return', b'throw', b'case'); i = ident.end(); continue
+        if not css and text[i:i+2] in (b'++', b'--'):
+            # Postfix updates complete the operand; prefix updates still need one.
+            i += 2; continue
         if c == 47:
             if css and i and text[i-1:i].isalnum() and text[i+1:i+2].isdigit():
                 i += 1; continue  # compact font size and line height
@@ -389,14 +393,49 @@ def python_source(text, name):
         return prose(text, name)
 
 
+def json_source(text, name):
+    # Keep duplicate keys: a later property must not hide an earlier value.
+    try: root = json.loads(text, object_pairs_hook=list)
+    except (ValueError, UnicodeError): return True
+    def visit(value):
+        if isinstance(value, (list, tuple)): return any(map(visit, value))
+        return isinstance(value, str) and semantic(value.encode('utf8', 'surrogatepass'), name)
+    return visit(root)
+
+
+def html_source(text, name):
+    # Only switch languages at an actual opening tag, not inside attributes.
+    start = i = 0
+    while (i := text.find(b'<', i)) >= 0:
+        if text.startswith(b'<!--', i):
+            end = text.find(b'-->', i+4)
+            i = len(text) if end < 0 else end+3; continue
+        tag = html_tag(text, i)
+        if not tag:
+            i += 1; continue
+        opening = TAG_NAME.match(text, i+1)
+        i = tag[0]
+        if not opening or opening[0].lower() != b'script': continue
+        if prose(text[start:i], name): return True
+        close = SCRIPT_CLOSE.search(text, i)
+        if code(text[i:close.start() if close else len(text)], name): return True
+        start = i = close.end() if close else len(text)
+    return prose(text[start:], name)
+
+
+SCRIPT_CLOSE = re.compile(b'<' + S + rb'script\s*>', re.I)
+
+
 def fenced(text, name, lang):
+    if lang == b'json': return json_source(text, name)
+    if lang == b'html': return html_source(text, name)
     if lang in (b'js', b'javascript', b'ts'): return code(text, name)
     if lang in (b'py', b'python'): return python_source(text, name)
     if lang == b'css': return code(text, name, css=True)
     if lang in (b'sh', b'shell', b'bash'):
         return any(prose_words(line, name, shell=True) for line in text.splitlines())
     for line in text.splitlines():
-        if lang == b'html' and line.lstrip().startswith(S*2+b' '): line = line.lstrip()[2:]
+
         if prose(line, name): return True
     return False
 
@@ -428,6 +467,8 @@ def document(text, name, *, shell_escapes=True):
 def local_path(value, name):
     if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
     if not any(marker in value for marker in (S, bytes([BS]), b'&')): return False
+    if name.endswith('.json'): return json_source(value, name)
+    if name.endswith(('.html', '.htm')): return html_source(value, name)
     if name.endswith('.py'): return python_source(value, name)
     if name.endswith(('.js','.mjs','.ts','.css')): return code(value, name, name.endswith('.css'))
     if name == '.gitignore':

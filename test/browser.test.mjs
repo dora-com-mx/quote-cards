@@ -342,9 +342,13 @@ test('omitted update default frequency is annual without resetting retained offe
 });
 
 test('responsive cards keep three bounded desktop columns and one narrow column', async () => {
-  for (const [hostWidth, expectedColumns] of [[320,1],[390,1],[640,1],[1180,3],[1440,3]]) {
+  for (const [hostWidth, expectedColumns] of [[320,1],[390,1],[640,1],[1024,2],[1180,3],[1440,3]]) {
     const p = await responsiveLayoutProbe(hostWidth, {viewportWidth: hostWidth === 1180 ? 1440 : hostWidth});
     assert.equal(p.columns.length, expectedColumns, `${hostWidth}: ${JSON.stringify(p.cardRects)}`);
+    if(hostWidth===1024){
+      assert.deepEqual(p.escapingChildren, []);
+      assert.ok(p.cardRects.every(r=>r.left>=0 && r.right<=p.hostWidth));
+    }
     assert.ok(p.cardRects.every(rect => rect.width <= 390), `${hostWidth}: ${JSON.stringify(p.cardRects)}`);
     assert.equal(p.bodyOverflow, 0, `${hostWidth}: overflow ${p.bodyOverflow}`);
     assert.ok(p.controls.every(control => control.width >= 44 && control.height >= 44), `${hostWidth}: ${JSON.stringify(p.controls)}`);
@@ -352,7 +356,7 @@ test('responsive cards keep three bounded desktop columns and one narrow column'
 });
 
 test('price and header actions remain readable rendered text at integration widths', async () => {
-  for (const hostWidth of [320,390,640,1440]) {
+  for (const hostWidth of [320,390,640,1024,1440]) {
     const p = await responsiveLayoutProbe(hostWidth);
     assert.match(p.price.text, /12,530\.12/);
     assert.ok(p.price.lines >= 1, `${hostWidth}: ${JSON.stringify(p.price)}`);
@@ -424,12 +428,18 @@ test('unknown coverage keeps balanced readable label and value tracks', async ()
 });
 
 test('actual 200% root text enlargement keeps identity, actions, and cards contained', async () => {
-  for (const hostWidth of [320,390,640,1440]) {
+  for (const hostWidth of [320,390,640,1024,1440]) {
     const p = await responsiveLayoutProbe(hostWidth, {highZoom:true});
     assert.equal(p.highZoom, true);
     assert.equal(p.rootFontSize, '32px', JSON.stringify(p));
     assert.equal(p.componentFontSize, '32px', JSON.stringify(p));
     if(hostWidth<=640)assert.equal(p.columns.length, 1);
+    if(hostWidth===1024){
+      assert.equal(p.columns.length, 2);
+      assert.ok(p.cardRects.every(r=>r.left>=0 && r.right<=p.hostWidth));
+      assert.match(p.price.text, /12,530\.12/);
+      assert.ok(p.actions.every(action=>action.lines===1));
+    }
     assert.equal(p.bodyOverflow, 0, JSON.stringify(p));
     assert.ok(p.cardRects.every(rect => rect.width <= 390), JSON.stringify(p.cardRects));
     assert.ok(p.identityWidth >= 120, JSON.stringify(p));

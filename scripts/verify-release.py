@@ -84,6 +84,10 @@ def verify(args, receipts, output):
     hashes={name:sha256(data).hexdigest() for name,data in accepted.items()}
     receipt=dict(version=VERSION,commit=commit,sourceSha256=tree,lockSha256=sha256(snapshot['package-lock.json']).hexdigest(),
                  mode='accept-existing' if args.accept else 'two-clean-builds', artifacts=hashes)
+    provenance=json.loads(snapshot['audit/extraction.json'])
+    receipt.update(tree=git('rev-parse',commit+'^{tree}').decode().strip() if commit else None,
+                   supersedes=provenance['supersedes'],sourceLineage=provenance['sourceLineage'],
+                   sourceInputs=provenance['files'],members={TGZ:inventory('pack'),ZIP:inventory('kit')})
     if output is not None:
         for name,data in accepted.items(): publish_file(output, name, data)
     filename=('preview-' if not commit else '')+('accept-' if args.accept else '')+'receipt.json'

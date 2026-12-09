@@ -18,19 +18,47 @@ assert.deepEqual(paths,allowed);
 const hash=(b,alg='sha256')=>createHash(alg).update(b).digest('hex');
 assert.deepEqual(allowed.filter(p=>p.startsWith('packages/quote-cards-sdk/src/')),['packages/quote-cards-sdk/src/index.js','packages/quote-cards-sdk/src/styles.css']);
 const prefix='packages/quote-cards-sdk/';const pkg=json(prefix+'package.json');
-const root=json('package.json');assert.equal(root.version,'0.1.0-alpha.7');
+const root=json('package.json');assert.equal(root.version,'0.1.0-alpha.8');
 assert.equal(pkg.version,root.version);assert.equal(pkg.private,true);assert.equal(root.private,true);
 for(const key of ['scripts','dependencies','peerDependencies','optionalDependencies','bundledDependencies','devDependencies'])assert.ok(!(key in pkg));
 assert.equal(read(prefix+'LICENSE'),read('LICENSE'));
-for(const row of json('audit/extraction.json').files){
+const extraction=json('audit/extraction.json');
+assert.equal(extraction.version,root.version);
+assert.equal(extraction.supersedes,'0.1.0-alpha.7');
+assert.equal(extraction.sourceLineage,'0.1.0-alpha.35.round52.1.optionA.1.confirmed.2.layout.17');
+const expected=[
+  [
+    "packages/quote-cards-sdk/src/index.js",
+    "769596acc71862503afcad5aed5dd4c714ca32f65acbeccca7647484ecee587d",
+    "VERSION literal only"
+  ],
+  [
+    "packages/quote-cards-sdk/src/styles.css",
+    "ff0a0891edc0b521ea8113982fc86429ae696c7b71261fd10ed90c33c3e50ea6",
+    "unchanged"
+  ],
+  [
+    "packages/quote-cards-sdk/index.d.ts",
+    "7482a29e0e2f0d099ad2e53af2720cfcd689aa0021dea43cc3e69bf92f451e66",
+    "VERSION literal only"
+  ]
+];
+assert.deepEqual(extraction.files.map(r=>[r.path,r.originSha256,r.change]),expected);
+for(const row of extraction.files){
   const bytes=readFileSync(row.path);assert.equal(hash(bytes),row.sha256,row.path);
-  if(row.change==='unchanged'||row.change==='VERSION literal only'){
-    const origin=row.change==='unchanged'?bytes:Buffer.from(bytes.toString().replace(root.version,'0.1.0-alpha.3'));
-    assert.equal(hash(origin),row.originSha256);assert.equal(hash(Buffer.concat([Buffer.from(`blob ${origin.length}\0`),origin]),'sha1'),row.blob);
+  let original=bytes;
+  if(row.change==='VERSION literal only'){
+    const decl=row.path.endsWith('.ts')?'export declare const VERSION: ':'export const VERSION = ';
+    const literal=decl+"'"+root.version+"';";
+    assert.ok(bytes.toString().startsWith(literal+'\n'));
+    original=Buffer.concat([Buffer.from(decl+"'"+extraction.sourceLineage+"';"),bytes.subarray(literal.length)]);
   }
+  assert.equal(hash(original),row.originSha256,row.path);
 }
+assert.equal(read(prefix+'THIRD_PARTY-NOTICES.md'),read('THIRD_PARTY-NOTICES.md'));
 const packages=json('package-lock.json').packages;
-assert.deepEqual(json('audit/license-inventory.json'),Object.entries(packages).filter(([p])=>p).map(([p,v])=>({name:p.slice(13),version:v.version,license:v.license})));
+assert.deepEqual(json('audit/license-inventory.json').distributed,[{"name": "@skyscanner/bpk-svgs", "version": "20.15.0", "license": "Apache-2.0"}]);
+assert.deepEqual(json('audit/license-inventory.json').development,Object.entries(packages).filter(([p])=>p).map(([p,v])=>({name:p.slice(13),version:v.version,license:v.license})));
 for(const [p,v] of Object.entries(packages))if(p){assert.equal(v.dev,true);assert.ok(v.resolved.startsWith('https://registry.npmjs.org/'));assert.ok(v.integrity.startsWith('sha512-'));}
 for(const p of allowed)assert.doesNotMatch(read(p),/(?:\/home\/[^/\s]+\/|BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})/,p);
 console.log(`Verified ${allowed.length} source files`);

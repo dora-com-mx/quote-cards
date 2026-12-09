@@ -72,6 +72,9 @@ class Archives(unittest.TestCase):
         for path, data in [('nested/'+retired.decode(), b''), ('example', b'\0'+retired)]:
             with self.assertRaisesRegex(ValueError, 'retired public name'):
                 check_identity(path, data)
+        for token in (b'/ho'+b'me/operator/file', b'AK'+b'IA'+b'X'*16, b'dora'+b'.com.mx'):
+            with self.assertRaisesRegex(ValueError, 'non-public identity'):
+                check_identity('example',token)
         check_pack(self.pack)
         check_zip(self.kit)
 

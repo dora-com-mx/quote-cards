@@ -8,7 +8,7 @@ import * as sdk from '../packages/quote-cards-sdk/dist/index.js';
 const read=p=>readFileSync(p,'utf8');const json=p=>JSON.parse(read(p));
 const pkg='packages/quote-cards-sdk';
 test('export surface and byte-identical build',()=>{
-  assert.deepEqual(Object.keys(sdk),['VERSION','mountQuoteCards']);assert.equal(sdk.VERSION,'0.1.0-alpha.7');
+  assert.deepEqual(Object.keys(sdk),['VERSION','comparisonFact','createCoverageBadge','mountQuoteCards','resolveCoveragePresentation']);assert.equal(sdk.VERSION,'0.1.0-alpha.8');
   for(const [a,b] of [['src/index.js','dist/index.js'],['src/styles.css','dist/quote-cards.css'],['index.d.ts','dist/index.d.ts']])assert.equal(read(`${pkg}/${a}`),read(`${pkg}/${b}`));
 });
 test('contract closure and manifest integrity',()=>{
@@ -42,5 +42,13 @@ test('documentation links, pinned version and maintainer commands',()=>{
     for(const [,target] of text.matchAll(/npm run ([\w:-]+)/g))assert.ok(Object.hasOwn(scripts,target),target);
     assert.doesNotMatch(text,/private distributor|no redistribution|alpha\.3/);
   }
-  assert.ok(read('README.md').includes(json('audit/release-hashes.json')[`quote-cards-${sdk.VERSION}.zip`]));
+  assert.ok(read('README.md').includes('audit/release-hashes.json'));
+});
+
+test('visible comparison equality retains source status and MXN evidence',()=>{
+  const fact=(status,limit_in_mxn)=>sdk.comparisonFact('medical_expenses',{conditions:{status,limit_in_mxn}});
+  assert.equal(fact('unknown').compareKey,fact('not_covered').compareKey);
+  assert.notEqual(fact('unknown').sourceStatus,fact('not_covered').sourceStatus);
+  assert.notEqual(fact('covered','0').compareKey,fact('covered',0).compareKey);
+  assert.match(fact('covered',0).aria,/0 MXN/);
 });

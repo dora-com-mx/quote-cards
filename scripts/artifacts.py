@@ -159,7 +159,7 @@ def write_dist():
 def kit_files():
     files = {name:repo_bytes(source) for name,source in kit_sources()}
     files['manifest.json'] = (json.dumps(dict(product='Quote Cards', version=VERSION,
-        module='index.js', stylesheet='quote-cards.css', declarations='index.d.ts', license='MIT'),indent=2)+'\n').encode()
+        module='index.js', stylesheet='quote-cards.css', declarations='index.d.ts', license='MIT', thirdPartyNotices='THIRD_PARTY-NOTICES.md'),indent=2)+'\n').encode()
     files['SHA256SUMS'] = ''.join(f'{sha256(files[n]).hexdigest()}  {n}\n' for n in sorted(files)).encode()
     return {KIT+'/'+k:v for k,v in files.items()}
 

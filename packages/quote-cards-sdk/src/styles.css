@@ -1,3 +1,7 @@
+.dora-quote-cards .quote-card-status-indicator{ display:inline-block; font-style:normal; font-weight:800; }
+.dora-quote-cards .quote-card-status-danger{ color:var(--qc-danger); }
+.dora-quote-cards .quote-card-status-success{ color:var(--qc-success); }
+.dora-quote-cards .quote-card-status-muted{ color:var(--qc-muted); }
 .dora-quote-cards{
   --qc-ink: #10214a;
   --qc-muted: #667085;
@@ -66,8 +70,6 @@
 .dora-quote-cards .quote-card-close{ width: 44px; padding: 0; color: var(--qc-ink); font-size: 1.5rem; }
 .dora-quote-cards .quote-card-detail-section{ min-width: 0; padding-top: 18px; }
 .dora-quote-cards .quote-card-detail-section h3{ margin: 0 0 10px; }
-.dora-quote-cards .quote-card-detail-coverage-fact{ padding: 10px 0; border-top: 1px solid var(--qc-line); }
-.dora-quote-cards .quote-card-detail-coverage-fact h4, .dora-quote-cards .quote-card-detail-coverage-fact p, .dora-quote-cards .quote-card-detail-coverage-fact ul{ margin: 3px 0; }
 .dora-quote-cards .quote-card-price-grid{ display: grid; gap: 7px; margin: 0 0 16px; }
 .dora-quote-cards .quote-card-price-grid dd{ min-width: 0; font-weight: 900; text-align: right; overflow-wrap: anywhere; }
 .dora-quote-cards .quote-card-coverage-legend{ display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 10px; color: var(--qc-muted); font-size: .75rem; }
@@ -118,6 +120,1308 @@
   .dora-quote-cards .product-comparison-table tr > :first-child{ position: sticky; left: 0; z-index: 2; box-shadow: 8px 0 12px -12px rgba(16,33,74,.72); }
   .dora-quote-cards .product-comparison-table thead tr > :first-child{ z-index: 6; }
 }
+.dora-quote-cards .quote-card-shortlist{ position: sticky; bottom: 12px; z-index: 12; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 8px; padding: 12px; margin-top: 16px; border: 1px solid var(--qc-line); border-radius: 18px; background: #fff; box-shadow: 0 8px 24px rgba(16,33,74,.2); }
+.dora-quote-cards .quote-card-shortlist-names{ grid-column: 1 / -1; font-weight: 800; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-shortlist .quote-card-action{ width: auto; flex: 1 1 100px; min-height: 44px; }
+.dora-quote-cards .quote-card-comparison-controls{ margin: 10px 0; }
+.dora-quote-cards .quote-card-differences{ display: flex; gap: 8px; align-items: center; min-height: 44px; font-weight: 700; }
+.dora-quote-cards .quote-card-differences input{ width: 22px; height: 22px; accent-color: var(--qc-purple); }
+.dora-quote-cards .quote-card-compare-table{ table-layout: auto; }
+.dora-quote-cards .quote-card-compare-table .compare-header-price{ white-space: nowrap; overflow-wrap: normal; }
+.dora-quote-cards .cross-offer-comparison-table{ min-width: 340px; }
+.dora-quote-cards .quote-card-compare-table th, .dora-quote-cards .quote-card-compare-table td{ padding: 9px 8px; font-size: .8rem; }
+.dora-quote-cards .quote-card-compare-table .status-covered{ color: var(--qc-success); font-weight: 800; }
+.dora-quote-cards .quote-card-compare-table .status-not_covered{ color: var(--qc-danger); font-weight: 800; text-align: center; }
+.dora-quote-cards .quote-card-compare-table .status-unknown, .dora-quote-cards .quote-card-compare-table .status-not_comparable{ color: var(--qc-muted); font-weight: 800; text-align: center; }
+/* Compact decision summary; all rules remain inside the SDK boundary. */
+.dora-quote-cards .quote-card{ container-type: inline-size; }
+.dora-quote-cards .quote-card-head{ grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 14px; }
+.dora-quote-cards .quote-card-identity{ display: flex; align-items: center; gap: 8px; padding: 0; }
+.dora-quote-cards .quote-card-carrier{ min-width: 0; }
+.dora-quote-cards .quote-card-logo{ flex: 0 0 44px; width: 44px; height: 36px; object-fit: contain; padding: 3px; border-radius: 5px; background: #fff; }
+.dora-quote-cards .quote-card-product{ font-size: .75rem; margin: 0; }
+.dora-quote-cards .quote-card-icon-actions{ grid-row: 1; grid-column: 2; justify-self: end; }
+.dora-quote-cards .quote-card-icon-action{ min-width: 44px; width: 44px; height: 44px; padding: 0; font-size: 1.2rem; line-height: 1; }
+.dora-quote-cards .quote-card-icon-action[aria-pressed="true"]{ background: var(--qc-purple); }
+.dora-quote-cards .quote-card-price{ display: flex; flex-wrap: wrap; align-items: center; margin: 0; }
+.dora-quote-cards .quote-card-price-copy{ flex: 1 1 max-content; max-width: 100%; }
+.dora-quote-cards .quote-card-price-value{ font-size: 1.9rem; }
+.dora-quote-cards .quote-card-price-meta{ flex: 1 0 100%; margin-top: 0; }
+.dora-quote-cards .quote-card-payment-schedule{ flex: 1 0 100%; }
+.dora-quote-cards .quote-card-coverages{ padding: 4px 14px; }
+.dora-quote-cards .quote-card-coverage{ grid-template-columns: minmax(0,1fr) minmax(0,48%); min-height: 44px; gap: 8px; }
+.dora-quote-cards .quote-card-coverage dt{ padding: 0; }
+.dora-quote-cards .quote-card-help{ position: static; transform: none; width: 100%; height: auto; min-height: 44px; border: 0; border-radius: 4px; text-align: left; font-size: .82rem; line-height: 1.35; font-weight: 760; overflow-wrap: break-word; }
+.dora-quote-cards .quote-card-help::after{ content: 'i'; display: inline-block; width: 12px; height: 12px; margin-left: 4px; border: 1px solid currentColor; border-radius: 50%; text-align: center; font: 9px/11px serif; color: var(--qc-muted); }
+.dora-quote-cards .quote-card-assistance{ margin: 8px 0 0; padding: 0 10px; border: 1px solid var(--qc-line); border-radius: 12px; background: var(--qc-canvas); }
+.dora-quote-cards .quote-card-details-trigger{ width: 100%; margin: 0; padding-inline: 12px; font-size: .85rem; text-decoration: none; }
+.dora-quote-cards .quote-card-details-trigger::after{ content: ' ›'; }
+.dora-quote-cards .quote-card-actions{ padding-top: 8px; }
+
+/* Preserve the original card hierarchy while keeping enlarged-text wrapping. */
+.dora-quote-cards .quote-card-head{ padding: 12px; }
+.dora-quote-cards .quote-card-price-value{ font-size: 2.2rem; }
+.dora-quote-cards .quote-card-frequency{ border: 0; padding: 0; border-radius: 0; gap: 2px; }
+.dora-quote-cards .quote-card-frequency-tab{ min-width: 54px; padding-inline: 4px; border-radius: 0; }
+.dora-quote-cards .quote-card-frequency-tab[aria-pressed="true"]{ background: transparent; color: #fff; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.dora-quote-cards .quote-card-help{ display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.dora-quote-cards .quote-card-help::after{ flex: 0 0 12px; margin: 0; }
+.dora-quote-cards .quote-card-assistance-section{ margin-top: 4px; padding: 4px 8px 0; border: 1px solid var(--qc-line); border-radius: 12px; background: var(--qc-canvas); }
+.dora-quote-cards .quote-card-assistance-section h3{ margin: 0; font-size: .85rem; font-weight: 900; line-height: 1.2; }
+.dora-quote-cards .quote-card-assistance{ border: 0; border-radius: 0; padding: 0; margin: 0; }
+.dora-quote-cards .quote-card-actions{ padding: 4px 12px 10px; }
+.dora-quote-cards .quote-card-price > .quote-card-payment-schedule{ margin: 4px -12px -12px; padding: 10px 12px; flex-basis: calc(100% + 24px); color: var(--qc-ink); background: #fff; }
+.dora-quote-cards .quote-card-shortlist{ grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; padding: 8px 12px; background: var(--qc-ink); color: #fff; }
+.dora-quote-cards .quote-card-shortlist-names{ font-size: .8rem; }
+.dora-quote-cards .quote-card-shortlist .quote-card-action{ padding: 8px 12px; font-size: .85rem; white-space: nowrap; border-color: rgba(255,255,255,.3); background: transparent; color: #fff; }
+.dora-quote-cards .quote-card-shortlist .quote-card-primary{ background: #fff; color: var(--qc-ink); }
+.dora-quote-cards .selected-product-badge{ overflow-wrap: normal; }
+/* Matrix density follows the deployed reference's column budget, not clipped data. */
+.dora-quote-cards .quote-card-matrix-toolbar{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-bottom: 4px; }
+.dora-quote-cards .quote-card-matrix-toolbar h3{ flex: 1 1 90px; margin: 0; font-size: 1rem; line-height: 1.2; }
+.dora-quote-cards .quote-card-comparison-controls{ margin: 0; }
+.dora-quote-cards .quote-card-differences{ font-size: .8rem; }
+.dora-quote-cards .quote-card-coverage-legend{ gap: 4px 10px; font-size: .68rem; margin-bottom: 6px; }
+/* The hint is absent, not an invisible focusable or described spacer. */
+.dora-quote-cards .quote-card-scroll-hint[hidden]{ display: none; }
+/* Keep a readable legend-to-data section gutter on normal tablet details.
+   The native table starts at the established anchor whether guidance is needed
+   or not; this spacing belongs to the section, not to hidden hint content.
+   1.05rem is the existing .75rem/1.4 guidance line rhythm; 14px combines
+   its 8px separation with the legend's 6px margin (sibling margins collapse). */
+@media (min-width: 481px) and (max-width: 999px) {
+ @container (min-width: 30rem) {
+  .dora-quote-cards .quote-details-dialog .quote-card-scroll-hint[hidden] + .product-comparison-sticky-head + .product-comparison-scroll { margin-top: calc(1.05rem + 14px); }
+ }
+}
+.dora-quote-cards .quote-card-scroll-hint{ margin: 0 0 8px; color: var(--qc-muted); font-size: .75rem; font-weight: 700; }
+.dora-quote-cards .quote-card-comparison-context{ margin: 12px 0 6px; padding: 8px 10px; background: var(--qc-canvas); border: 1px solid var(--qc-line); border-radius: 10px; font-size: .85rem; font-weight: 750; }
+.dora-quote-cards .quote-card-compare-table th, .dora-quote-cards .quote-card-compare-table td{ overflow-wrap: normal; word-break: normal; line-height: 1.25; }
+.dora-quote-cards .quote-card-close{ background: var(--qc-ink); color: #fff; border-color: transparent; }
+@media (min-width: 1000px){
+  .dora-quote-cards .quote-card-dialog{ width: min(1080px, calc(100% - 48px)); max-width: 1080px; }
+  .dora-quote-cards .quote-card-dialog-head h2{ font-size: 1.75rem; }
+}
+@media (max-width: 480px){
+  .dora-quote-cards .quote-card-detail-section{ padding-top: 12px; }
+  .dora-quote-cards .quote-card-matrix-toolbar{ flex-wrap: nowrap; }
+  .dora-quote-cards .quote-card-matrix-toolbar h3{ font-size: .9rem; }
+  .dora-quote-cards .quote-card-differences{ font-size: .72rem; gap: 4px; }
+  .dora-quote-cards .quote-card-coverage-legend{ display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); font-size: .65rem; }
+  .dora-quote-cards .product-comparison-table{ width: 24rem; min-width: 24rem; }
+  .dora-quote-cards .product-comparison-table .compare-label-col{ width: 6rem; }
+  .dora-quote-cards .product-comparison-table .compare-offer-col{ width: 6rem; }
+  .dora-quote-cards .quote-card-compare-table th, .dora-quote-cards .quote-card-compare-table td{ padding: 8px 3px; font-size: .72rem; }
+  .dora-quote-cards .quote-card-compare-table .row-label{ font-size: .68rem; }
+  .dora-quote-cards .cross-offer-comparison-table[data-offer-count="2"]{ min-width: 0; }
+  .dora-quote-cards .cross-offer-comparison-table[data-offer-count="2"] .compare-label-col{ width: 36%; }
+  .dora-quote-cards .cross-offer-comparison-table[data-offer-count="2"] .compare-offer-col{ width: 32%; }
+  .dora-quote-cards .quote-card-compare-table .compare-carrier{ overflow-wrap: normal; }
+}
+/* Alpha11: measured reference tracks and typography; no fixed card heights. */
+.dora-quote-cards .quote-card{ border-radius: 28px; }
+.dora-quote-cards .quote-card-head{ padding: 16px 16px 14px; border-radius: 27px 27px 0 0; gap: 12px; }
+.dora-quote-cards .quote-card-carrier{ font-size: 1.125rem; line-height: 1.28; }
+.dora-quote-cards .quote-card-logo{ flex-basis: 38px; width: 38px; height: 38px; padding: 4px; }
+.dora-quote-cards .quote-card-price-value{ font-weight: 950; font-size: 2.2rem; }
+.dora-quote-cards .quote-card-price{ gap: 4px; }
+.dora-quote-cards .quote-card-frequency-tab{ min-width: 44px; padding-inline: 2px; }
+.dora-quote-cards .quote-card-coverages{ padding: 8px 16px 0; }
+.dora-quote-cards .quote-card-coverage{ position: relative; grid-template-columns: minmax(0,1fr) minmax(0,42%); padding-right: 54px; gap: 10px; min-height: 48px; }
+.dora-quote-cards .quote-card-coverage.status-covered{ grid-template-columns: minmax(0,1fr) minmax(min(5.5rem,40%),32%); }
+.dora-quote-cards .quote-card-coverage dt{ position: static; font-size: 1rem; line-height: 1.28; }
+.dora-quote-cards .quote-card-coverage dd{ font-size: 1.0625rem; font-weight: 900; line-height: 1.15; }
+.dora-quote-cards .quote-card-coverage.status-unknown dd, .dora-quote-cards .quote-card-coverage.status-not_comparable dd{ font-size: .82rem; }
+.dora-quote-cards .quote-card-help{ position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; min-width: 44px; justify-content: center; }
+.dora-quote-cards .quote-card-help::after{ width: 14px; height: 14px; flex-basis: 14px; font-size: 11px; line-height: 13px; }
+.dora-quote-cards .quote-card-value-main, .dora-quote-cards .quote-card-value-qualifier{ display: block; overflow-wrap: anywhere; }
+.dora-quote-cards .quote-card-value-qualifier{ font-size: .5rem; font-weight: 900; line-height: 1.2; text-transform: uppercase; }
+.dora-quote-cards .quote-card-value-currency{ font-size: .55em; }
+.dora-quote-cards .quote-card-assistance-section{ padding: 0; margin-top: 8px; border-radius: 18px; background: #fbfcff; }
+.dora-quote-cards .quote-card-assistance-section h3{ padding: 12px 14px 7px; font-size: 1.25rem; line-height: 1; font-weight: 950; }
+.dora-quote-cards .quote-card-assistance{ padding: 0 10px; background: transparent; }
+/* Full-width assistance rules are paint, not extra row height. Preserve the
+   inset content/help tracks and all existing normal/enlarged target geometry. */
+.dora-quote-cards .quote-card .quote-card-assistance-section h3 { border-bottom-color: transparent; }
+/* The embedded reference elevates Elegir, not shortlist or continuation. */
+.dora-quote-cards .quote-card-actions > .quote-card-primary { box-shadow: 0 12px 24px rgba(16,33,74,.24); }
+.dora-quote-cards .quote-card-assistance .quote-card-coverage{ min-height: 44px; }
+.dora-quote-cards .quote-card-assistance .quote-card-coverage.status-covered{ grid-template-columns: minmax(0,1fr) minmax(0,32%); }
+.dora-quote-cards .quote-card-assistance dt, .dora-quote-cards .quote-card-assistance dd{ font-size: .875rem; }
+.dora-quote-cards .quote-card-details-trigger{ display: flex; align-items: center; justify-content: space-between; gap: 10px; width: calc(100% - 32px); margin: 10px 16px 0; padding: 0 4px; min-height: 46px; color: #4d2caa; text-align: left; font-size: 1rem; font-weight: 900; line-height: 1.28; }
+.dora-quote-cards .quote-card-actions{ padding: 14px 16px 16px; }
+.dora-quote-cards .quote-card-compare{ display: flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 8px; }
+.dora-quote-cards .quote-card-compare::before{ content: ''; display: inline-block; flex: 0 0 1em; width: 1em; height: 1em; border: 1px solid currentColor; border-radius: 4px; }
+.dora-quote-cards .quote-card-compare.is-selected::before{ background: currentColor; box-shadow: inset 0 0 0 3px #eee9ff; }
+.dora-quote-cards .quote-card-price > .quote-card-payment-schedule{ margin: 4px -16px -14px; padding: 14px 16px; flex-basis: calc(100% + 32px); }
+.dora-quote-cards .quote-card-payment-row{ line-height: 1.5; }
+.dora-quote-cards .quote-card-dialog-head h2{ font-size: 1.45rem; line-height: 1.05; }
+.dora-quote-cards .quote-card-exclusions h3{ font-size: 1rem; line-height: 1.5; }
+.dora-quote-cards .quote-card-exclusions ul{ padding-left: 1.1rem; margin: 0; font-size: .8rem; line-height: 1.35; }
+.dora-quote-cards .quote-card-exclusions li + li{ margin-top: .32rem; }
+.dora-quote-cards .quote-card-detail-price h3{ font-size: 1rem; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-price-grid{ max-width: 32rem; padding: 10px; border: 1px solid var(--qc-line); border-radius: 10px; background: var(--qc-canvas); }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-price-grid > div{ grid-template-columns: minmax(0,1fr); gap: 2px; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-price-grid dd{ text-align: left; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-detail-payment-schedule{ max-width: 32rem; font-size: .8rem; }
+.dora-quote-cards .quote-card-compare-table{ table-layout: fixed; }
+.dora-quote-cards .quote-card-compare-table .compare-header-price{ white-space: normal; overflow-wrap: anywhere; }
+.dora-quote-cards .product-comparison-table .compare-label-col{ width: 22%; }
+.dora-quote-cards .product-comparison-table .compare-offer-col{ width: auto; }
+.dora-quote-cards .cross-offer-comparison-table .compare-label-col{ width: 28%; }
+.dora-quote-cards .cross-offer-comparison-table .compare-offer-col{ width: auto; }
+.dora-quote-cards .quote-card-compare-table td{ text-align: center; }
+.dora-quote-cards .quote-card-compare-table .quote-card-value{ display: inline-block; max-width: 100%; min-width: min(58px,100%); padding: 4px 5.12px; border-radius: 9px; background: #eaf7f0; color: #087a49; font-size: .9rem; font-weight: 950; line-height: 1.2; }
+.dora-quote-cards .quote-card-compare-table .quote-card-value-qualifier{ font-size: .48rem; }
+.dora-quote-cards .selected-product-badge{ display: table; margin: 5px auto 0; padding: 2px 5px; border: 1px solid #ffffff66; border-radius: 999px; background: #ffffff24; font-size: .65rem; font-weight: 900; }
+.dora-quote-cards .quote-card-comparison-title{ min-width: 0; }
+.dora-quote-cards .quote-card-kicker{ margin: 0 0 8px; font-size: 1rem; font-weight: 400; }
+.dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head{ border: 0; align-items: start; padding-top: 32px; padding-bottom: 8px; }
+.dora-quote-cards .quote-card-comparison-dialog h2{ font-size: 1.55rem; line-height: 1; }
+.dora-quote-cards .quote-card-payment-context{ color: var(--qc-muted); font-size: .8rem; margin: 4px 0 12px; }
+.dora-quote-cards .quote-card-comparison-context{ display: table; margin: 0 0 12px; padding: 4px 8px; background: #f3efff; border: 0; border-radius: 999px; font-size: .75rem; }
+.dora-quote-cards .quote-card-context-label{ font-size: .6rem; }
+.dora-quote-cards .quote-card-shortlist-names{ display: flex; flex-wrap: wrap; gap: 6px; }
+.dora-quote-cards .quote-card-shortlist-chip{ padding: 4px 10px; border: 1px solid #ffffff44; border-radius: 999px; }
+@media (min-width: 1000px){
+  .dora-quote-cards .quote-card-dialog-head h2{ font-size: 2.2rem; }
+  .dora-quote-cards .quote-card-comparison-dialog{ max-width: 1040px; width: min(1040px,calc(100% - 48px)); border-radius: 28px; }
+  .dora-quote-cards .quote-card-comparison-dialog h2{ font-size: 2.7rem; }
+  .dora-quote-cards .quote-card-compare-table th, .dora-quote-cards .quote-card-compare-table td{ padding: .72rem .75rem; font-size: 1rem; line-height: 1.5; }
+  .dora-quote-cards .quote-card-compare-table thead .row-label{ text-align: center; font-size: .72rem; }
+  .dora-quote-cards .quote-card-row-label{ display: block; font-size: .8rem; line-height: 1.18; }
+  .dora-quote-cards .quote-card-compare-table td{ line-height: 1.875; }
+  .dora-quote-cards .quote-card-compare-table .quote-card-value{ line-height: 1; }
+  .dora-quote-cards .quote-card-compare-table .compare-carrier{ font-size: .9rem; }
+  .dora-quote-cards .quote-card-shortlist{ grid-template-columns: minmax(0,1fr) auto auto; }
+  .dora-quote-cards .quote-card-shortlist-names{ grid-column: auto; }
+}
+@media (max-width: 999px){
+  .dora-quote-cards .quote-card-head{ padding: 12px 16px 10px; gap: 8px; }
+  .dora-quote-cards .quote-card-coverage{ min-height: 44px; }
+  .dora-quote-cards .quote-card-assistance-section{ margin-top: 6px; }
+  .dora-quote-cards .quote-card-assistance-section h3{ padding: 8px 14px 4px; }
+  .dora-quote-cards .quote-card-details-trigger{ margin-top: 6px; min-height: 44px; }
+  .dora-quote-cards .quote-card-actions{ padding-top: 0; }
+  .dora-quote-cards .quote-card-price > .quote-card-payment-schedule{ margin-bottom: -10px; padding-block: 10px; }
+}
+@media (max-width: 480px){
+  .dora-quote-cards .product-comparison-table{ width: 23rem; min-width: 23rem; }
+  .dora-quote-cards .product-comparison-table .compare-label-col{ width: 6rem; }
+  .dora-quote-cards .product-comparison-table .compare-offer-col{ width: auto; }
+  .dora-quote-cards .cross-offer-comparison-table[data-offer-count="2"] .compare-label-col{ width: 36%; }
+  .dora-quote-cards .cross-offer-comparison-table[data-offer-count="2"] .compare-offer-col{ width: 32%; }
+  .dora-quote-cards .quote-card-compare-table .quote-card-value{ font-size: .72rem; padding-inline: 2px; }
+  .dora-quote-cards .quote-card-compare-table .compare-header-price{ white-space: normal; overflow-wrap: anywhere; }
+}
+@container (max-width: 320px){
+  .dora-quote-cards .quote-card-head{ padding-inline: 14px; }
+  .dora-quote-cards .quote-card-carrier{ font-size: .9375rem; }
+  .dora-quote-cards .quote-card-price-value{ font-size: 1.625rem; }
+  .dora-quote-cards .quote-card-frequency-tab{ min-width: 44px; padding-inline: 2px; font-size: .7rem; }
+  .dora-quote-cards .quote-card-coverages{ padding-inline: 14px; }
+  .dora-quote-cards .quote-card-coverage dt{ font-size: .875rem; }
+  .dora-quote-cards .quote-card-coverage dd{ font-size: .9375rem; }
+  .dora-quote-cards .quote-card-assistance dt, .dora-quote-cards .quote-card-assistance dd{ font-size: .8rem; }
+  .dora-quote-cards .quote-card-assistance-section h3{ font-size: 1.125rem; }
+  .dora-quote-cards .quote-card-actions{ padding-inline: 14px; }
+  .dora-quote-cards .quote-card-price > .quote-card-payment-schedule{ margin-inline: -14px; padding-inline: 14px; flex-basis: calc(100% + 28px); }
+}
+/* Alpha14: content-sized numeric tracks and reference nested typography. */
+.dora-quote-cards .quote-card-price-value{ font-size: 2.375rem; }
+.dora-quote-cards .quote-card-price-cents{ font-size: .56em; letter-spacing: -.02em; }
+.dora-quote-cards .quote-card-frequency{ background: rgba(0,0,0,.22); border-radius: 999px; padding: 0 4px; }
+.dora-quote-cards .quote-card-frequency-tab{ font-size: .82rem; font-weight: 850; }
+.dora-quote-cards .quote-card-frequency-tab[aria-pressed="true"]{ text-decoration-color: #d6f568; }
+.dora-quote-cards .quote-card-icon-action{ background: #ffffff18; border-color: transparent; }
+.dora-quote-cards .quote-card-payment-row{ grid-template-columns: minmax(0,1fr) fit-content(52%); gap: 8px; font-size: .8125rem; line-height: 1.28; padding-block: 4px; border-bottom: 1px solid var(--qc-line); }
+.dora-quote-cards .quote-card-payment-row:last-child{ border-bottom: 0; }
+.dora-quote-cards .quote-card-payment-row dt{ font-weight: 760; }
+.dora-quote-cards .quote-card-coverage{ gap: 4px; padding-right: 44px; }
+.dora-quote-cards .quote-card-coverage.status-covered{ grid-template-columns: minmax(0,1fr) fit-content(34%); }
+.dora-quote-cards .quote-card-coverage dt{ line-height: 1.15; }
+.dora-quote-cards .quote-card-coverage .quote-card-value-currency{ display: block; }
+.dora-quote-cards .quote-card-coverage .quote-card-value-main{ overflow-wrap: normal; }
+.dora-quote-cards .quote-card-coverage.status-unknown,
+.dora-quote-cards .quote-card-coverage.status-not_comparable{ grid-template-columns: minmax(0,1fr) minmax(0,54%); }
+.dora-quote-cards .quote-card-coverage.status-unknown dd,
+.dora-quote-cards .quote-card-coverage.status-not_comparable dd{ overflow-wrap: normal; }
+.dora-quote-cards .quote-card-dialog{ width: min(920px,calc(100% - 38px)); }
+.dora-quote-cards .quote-card-matrix-toolbar{ flex-wrap: wrap; }
+.dora-quote-cards .quote-card-matrix-toolbar h3{ font-size: 1rem; font-weight: 950; }
+.dora-quote-cards .quote-card-differences{ font-size: .84rem; font-weight: 900; }
+.dora-quote-cards .quote-card-comparison-dialog .quote-card-differences{ font-size: .9rem; font-weight: 720; }
+.dora-quote-cards .quote-card-row-label{ display: block; font-size: .8rem; line-height: 1.18; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"]{ display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] h3,
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-continue{ grid-column: 1 / -1; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-price-grid,
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-detail-payment-schedule{ grid-column: auto; margin: 0; padding: 8px; border: 1px solid var(--qc-line); border-radius: 10px; background: var(--qc-canvas); }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-payment-row{ grid-template-columns: minmax(0,1fr); gap: 2px; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-payment-row dd{ text-align: left; }
+.dora-quote-cards .quote-card-shortlist-context{ display: flex; flex-direction: column; font-size: .875rem; }
+.dora-quote-cards .quote-card-shortlist-context > span{ font-size: .75rem; }
+.dora-quote-cards .quote-card-shortlist{ grid-template-columns: minmax(0,1fr) auto; }
+.dora-quote-cards .quote-card-shortlist-context{ grid-column: 1 / -1; }
+.dora-quote-cards .quote-card-shortlist-names{ display: none; }
+.dora-quote-cards .cross-offer-comparison-table[data-shared-payment-context="true"] .compare-frequency-label{ display: none; }
+.dora-quote-cards .quote-card-detail-price{ padding-top: 12px; }
+.dora-quote-cards .quote-card-detail-price h3{ margin-bottom: 6px; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-price-grid{ font-size: .8125rem; }
+@media (min-width: 1000px){
+  .dora-quote-cards .quote-card-dialog{ width: min(1080px,calc(100% - 48px)); }
+
+  .dora-quote-cards .quote-card-comparison-dialog{ width: min(1040px,calc(100% - 48px)); }
+  .dora-quote-cards .product-comparison-table th,
+  .dora-quote-cards .product-comparison-table td{ padding-block: .58rem; }
+  .dora-quote-cards .quote-card-shortlist{ grid-template-columns: auto minmax(0,1fr) auto auto; }
+  .dora-quote-cards .quote-card-shortlist-context{ grid-column: auto; }
+  .dora-quote-cards .quote-card-shortlist-names{ display: flex; }
+}
+@media (max-width: 480px){
+  .dora-quote-cards .quote-card-compare-table .quote-card-row-label{ font-size: .6rem; line-height: 1.18; }
+  .dora-quote-cards .product-comparison-table th,
+  .dora-quote-cards .product-comparison-table td{ padding-block: 11px; }
+  .dora-quote-cards .quote-card-detail-price[data-frequency="annual"]{ grid-template-columns: minmax(0,1fr); }
+  .dora-quote-cards .cross-offer-comparison-table th,
+  .dora-quote-cards .cross-offer-comparison-table td{ padding-block: 13px; }
+}
+@container (max-width: 320px){
+  .dora-quote-cards .quote-card-price-value{ font-size: 1.875rem; }
+  .dora-quote-cards .quote-card-frequency{ padding-inline: 0; gap: 0; }
+  .dora-quote-cards .quote-card-frequency-tab{ font-size: .7rem; }
+}
+/* Alpha17: preserve readable intrinsic matrix tracks under root enlargement.
+   The scroller, not a fixed column, absorbs extra width. No data is clipped. */
+.dora-quote-cards .quote-card-dialog{ container-type: inline-size; }
+.dora-quote-cards .quote-card-compare-table{ table-layout: auto; }
+.dora-quote-cards .quote-card-compare-table .compare-header-price{ white-space: nowrap; overflow-wrap: normal; }
+.dora-quote-cards .quote-card-compare-table .compare-carrier{ overflow-wrap: normal; }
+.dora-quote-cards .quote-card-dialog-head h2{ overflow-wrap: normal; }
+.dora-quote-cards .quote-card-price-value{ font-size: 2.6875rem; }
+.dora-quote-cards .quote-card-price-currency,
+.dora-quote-cards .quote-card-price-cents{ font-size: .5em; letter-spacing: -.02em; }
+.dora-quote-cards .quote-card-price{ column-gap: 2px; }
+.dora-quote-cards .quote-card-frequency{ padding-inline: 0; }
+.dora-quote-cards .quote-card-frequency-tab{ font-size: .88rem; }
+@container (max-width: 320px){
+  .dora-quote-cards .quote-card-price-value{ font-size: 1.875rem; }
+  .dora-quote-cards .quote-card-frequency-tab{ font-size: .7rem; }
+}
+@media (max-width: 480px){
+  .dora-quote-cards .quote-details-dialog .quote-card-dialog-head h2{ font-size: 1rem; line-height: 1.2; }
+  .dora-quote-cards .quote-card-comparison-dialog h2{ font-size: 1.55rem; letter-spacing: -.045em; line-height: 1.08; }
+  .dora-quote-cards .quote-card-comparison-subtitle{ display: block; font-size: .7em; letter-spacing: -.025em; }
+}
+@container (min-width: 50rem){
+  .dora-quote-cards .quote-card-detail-price[data-frequency="annual"]{ grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end; }
+  .dora-quote-cards .quote-card-detail-price[data-frequency="annual"] .quote-card-continue{ grid-column: auto; }
+}
+@container (max-width: 16rem){
+  .dora-quote-cards .quote-card-coverage-legend{ display: flex; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head{ grid-template-columns: minmax(0,1fr) auto; }
+  .dora-quote-cards .quote-card-comparison-title{ display: contents; }
+  .dora-quote-cards .quote-card-kicker{ grid-row: 1; grid-column: 1; align-self: center; margin: 0; }
+  .dora-quote-cards .quote-card-comparison-title h2{ grid-row: 2; grid-column: 1 / -1; }
+  .dora-quote-cards .quote-card-comparison-subtitle{ display: block; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-close{ grid-column: 2; }
+  .dora-quote-cards .quote-card-dialog-head{ grid-template-columns: minmax(0,1fr); gap: 4px; position: relative; }
+  .dora-quote-cards .quote-card-dialog-head > .quote-card-close{ grid-row: 1; justify-self: end; }
+  .dora-quote-cards .quote-card-dialog-head > h2,
+  .dora-quote-cards .quote-card-dialog-head > .quote-card-comparison-title{ grid-row: 2; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head{ padding-top: 12px; }
+}
+/* Root text enlargement changes rem-relative available card width. Reflow
+   facts instead of breaking status words or painting under the help target. */
+@container (max-width: 14rem){
+  .dora-quote-cards .quote-card-coverage,
+  .dora-quote-cards .quote-card-coverage.status-covered,
+  .dora-quote-cards .quote-card-assistance .quote-card-coverage.status-covered,
+  .dora-quote-cards .quote-card-coverage.status-unknown,
+  .dora-quote-cards .quote-card-coverage.status-not_comparable{ grid-template-columns: minmax(0,1fr); gap: 2px; padding-block: 5px; }
+  .dora-quote-cards .quote-card-coverage dd{ text-align: left; }
+}
+/* Alpha18: allocation and whitespace, not reduced text enlargement. */
+@media (min-width: 1000px){
+  .dora-quote-cards .quote-card-compare-table th,
+  .dora-quote-cards .quote-card-compare-table td{ padding-inline: .5rem; }
+}
+@media (max-width: 480px){
+  .dora-quote-cards .quote-card-dialog-flow{ padding-inline: 0; }
+  .dora-quote-cards .quote-card-dialog-head{ margin-inline: 0; padding-inline: 3px; }
+  .dora-quote-cards .quote-card-comparison-subtitle{ font-size: .75em; }
+  .dora-quote-cards .product-comparison-table th,
+  .dora-quote-cards .product-comparison-table td{ padding-block: 10px; }
+  .dora-quote-cards .quote-card-detail-section,
+  .dora-quote-cards .quote-card-comparison-controls,
+  .dora-quote-cards .quote-card-payment-context,
+  .dora-quote-cards .quote-card-comparison-context,
+  .dora-quote-cards .quote-card-coverage-legend{ margin-inline: 6px; }
+  .dora-quote-cards .quote-card-detail-coverages{ margin-inline: 0; }
+  .dora-quote-cards .quote-card-matrix-toolbar,
+  .dora-quote-cards .quote-card-scroll-hint{ margin-inline: 6px; }
+}
+@container (max-width: 16rem){
+  .dora-quote-cards .quote-card-dialog-head{ padding-block: 8px; gap: 4px; }
+  .dora-quote-cards .quote-card-close{ height: 44px; line-height: .8; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head{ padding-block: 8px; row-gap: 4px; }
+  /* At enlarged phone widths a pinned label can occlude an entire offer. */
+  .dora-quote-cards .product-comparison-table tr > :first-child{ position: static; box-shadow: none; }
+  .dora-quote-cards .quote-card-matrix-toolbar{ gap: 0; }
+  .dora-quote-cards .quote-card-matrix-toolbar h3{ margin-bottom: 0; line-height: 1.1; }
+  .dora-quote-cards .quote-card-comparison-controls{ margin-block: 4px; }
+  .dora-quote-cards .quote-card-coverage-legend{ gap: 2px 10px; line-height: 1.15; margin-bottom: 6px; }
+  .dora-quote-cards .quote-card-payment-context{ line-height: 1.15; margin-block: 4px 6px; }
+  .dora-quote-cards .quote-card-comparison-context{ padding-block: 2px; margin-bottom: 6px; line-height: 1.15; }
+  .dora-quote-cards .quote-card-scroll-hint{ margin-block: 4px 6px; line-height: 1.15; }
+}
+
+/* Short enlarged phones need a native gesture landing area below the cue.
+   Recover only noninteractive head/legend whitespace; retain every label,
+   doubled font, 44px control and visible overflow instruction. */
+@media (max-width: 480px) and (max-height: 600px) {
+ @container (max-width: 16rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-block: 0; row-gap: 0; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { row-gap: 0; }
+ }
+}
+
+/* Alpha19: intrinsic first-view tracks and secondary painted rhythm. */
+.dora-quote-cards .quote-card-help::after{ width: 1.125rem; height: 1.125rem; flex-basis: 1.125rem; font: 700 .75rem/1rem ui-sans-serif,system-ui,sans-serif; color: var(--qc-ink); }
+.dora-quote-cards .quote-card-compare{ gap: 4px; padding-inline: 4px; }
+.dora-quote-cards .quote-card-compare::before{ flex-basis: 22px; width: 22px; height: 22px; border-radius: 5px; }
+.dora-quote-cards .quote-card-assistance-section h3{ padding-bottom: 4px; }
+.dora-quote-cards .quote-card-details-trigger{ margin-top: 2px; }
+.dora-quote-cards .quote-card-comparison-context{ padding: 4px 10px; color: #30206c; }
+@media (max-width: 480px){
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head{ padding-inline: 18px; }
+ .dora-quote-cards .quote-card-comparison-subtitle{ font-size: .75em; }
+}
+@media (min-width: 380px) and (max-width: 480px){
+ .dora-quote-cards .quote-card-comparison-subtitle{ font-size: .9em; }
+}
+@media (min-width: 1000px){
+ .dora-quote-cards .cross-offer-comparison-table tbody td,
+ .dora-quote-cards .cross-offer-comparison-table tbody th{ padding-block: .9rem; }
+}
+@container (max-width: 16rem){
+ .dora-quote-cards .quote-card-comparison-context{ padding-block: 2px; }
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head{ padding-inline: 3px; }
+ .dora-quote-cards .product-comparison-table,
+ .dora-quote-cards .cross-offer-comparison-table{ width: 100%; min-width: 0; }
+ .dora-quote-cards .selected-product-badge{ padding-inline: 0; border-inline: 0; }
+ .dora-quote-cards .quote-card-compare-table .compare-label-col{ width: 1%; }
+ .dora-quote-cards .quote-card-compare-table .compare-offer-col{ width: auto; }
+}
+
+/* Alpha20: preserve whole price glyph runs; native horizontal travel handles
+   intrinsic amounts wider than the card without shrinking doubled type. */
+.dora-quote-cards .quote-card-price-copy{ flex-shrink: 0; overflow-x: auto; min-height: 44px; box-sizing: border-box; }
+.dora-quote-cards .quote-card-price-value{ width: max-content; min-width: 100%; padding-inline: 0; box-sizing: border-box; white-space: nowrap; overflow-wrap: normal; line-height: 1.2; }
+.dora-quote-cards .quote-card-price-scroll-hint{ flex-basis: 100%; font-size: .75rem; line-height: 1.2; }
+.dora-quote-cards .quote-card-price-scroll-hint[hidden]{ display: none; }
+.dora-quote-cards .quote-card-price-copy:focus-visible{ outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* Alpha21: reserve rows before falling back to amount-only travel.
+   Font declarations and action targets remain unchanged. */
+.dora-quote-cards .quote-card-price{ row-gap: 0; }
+@media (max-width: 999px){
+  .dora-quote-cards .quote-card-head{ row-gap: 4px; }
+}
+.dora-quote-cards .quote-card-price > .quote-card-payment-schedule{ min-width: 0; grid-template-columns: minmax(0,1fr); }
+.dora-quote-cards .quote-card-price .quote-card-payment-row{ min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.dora-quote-cards .quote-card-price .quote-card-payment-row dt{ flex: 1 1 7rem; min-width: 0; }
+.dora-quote-cards .quote-card-payment-cell{ flex: 0 1 auto; max-width: 100%; }
+.dora-quote-cards .quote-card-payment-amount{ max-width: 100%; overflow-x: auto; }
+.dora-quote-cards .quote-card-payment-value{ display: block; width: max-content; min-width: 100%; white-space: nowrap; overflow-wrap: normal; }
+.dora-quote-cards .quote-card-payment-scroll-hint::before{ content: '↔ Desplaza para ver el importe completo'; }
+.dora-quote-cards .quote-card-payment-amount:focus-visible{ outline: 2px solid currentColor; outline-offset: -2px; }
+
 @media (prefers-reduced-motion: reduce){
   .dora-quote-cards *, .dora-quote-cards *::before, .dora-quote-cards *::after{ scroll-behavior: auto !important; transition-duration: .001ms !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Alpha22: reference disclosure gutters and painted row-label hierarchy.
+   No monetary/fact omissions or font-shrinking to manufacture density. */
+.dora-quote-cards .quote-card-assistance-section h3 { padding-top: 8px; }
+.dora-quote-cards .quote-card-details-trigger { border-block: 1px solid var(--qc-line); }
+.dora-quote-cards .quote-card-actions { padding-top: 8px; }
+@media (max-width: 999px) {
+ .dora-quote-cards .quote-card-actions { padding-top: 0; padding-bottom: 12px; }
+ .dora-quote-cards .quote-card-coverages { padding-top: 4px; }
+}
+@media (min-width: 1000px) {
+ .dora-quote-cards .cross-offer-comparison-table .quote-card-row-label { font-size: 1rem; }
+ .dora-quote-cards .cross-offer-comparison-table tbody th,
+ .dora-quote-cards .cross-offer-comparison-table tbody td { padding-block: .72rem; }
+}
+@container (max-width: 16rem) {
+ /* Keep title and close on one row where possible, avoiding a dedicated
+    empty close row. Intrinsic title wrapping retains doubled text. */
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-head { grid-template-columns: minmax(0,1fr) 44px; align-items: start; gap: 8px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-head > h2 { grid-row: 1; grid-column: 1; }
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-head > .quote-card-close { grid-row: 1; grid-column: 2; }
+}
+
+@container (max-width: 14rem) {
+ .dora-quote-cards .quote-card-identity { display: contents; }
+ .dora-quote-cards .quote-card-logo { grid-row: 1; grid-column: 1; }
+ .dora-quote-cards .quote-card-carrier { grid-row: 2; grid-column: 1 / -1; }
+ .dora-quote-cards .quote-card-price { grid-row: 3; }
+}
+@media (min-width: 1000px) {
+ @container (max-width: 40rem) {
+  .dora-quote-cards .cross-offer-comparison-table th,
+  .dora-quote-cards .cross-offer-comparison-table td { padding-inline: .2rem; }
+ }
+}
+
+/* Private presentation successor: recover noninteractive space, never row
+   targets or text size. Rem-relative containers separate normal and enlarged
+   allocation; the existing intrinsic price/table travel remains authoritative. */
+.dora-quote-cards .quote-card-compare::before { border-width: 2px; border-color: #667085; }
+.dora-quote-cards .quote-card-compare.is-selected::before { border-color: currentColor; }
+.dora-quote-cards .quote-card-help::after { border-color: #667085; font-weight: 600; }
+@media (max-width: 999px) {
+ @container (min-width: 14rem) {
+  .dora-quote-cards .quote-card-coverages { padding-top: 0; }
+  .dora-quote-cards .quote-card-assistance-section { margin-top: 2px; }
+  .dora-quote-cards .quote-card-assistance-section h3 { padding-block: 4px 1px; border-bottom: 1px solid var(--qc-line); }
+  .dora-quote-cards .quote-card-details-trigger { margin-top: 0; }
+  .dora-quote-cards .quote-card-actions { padding-bottom: 8px; }
+ }
+}
+@media (max-width: 480px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-top: 16px; }
+  .dora-quote-cards .quote-card-comparison-context { margin-bottom: 8px; }
+ }
+}
+@media (min-width: 1000px) {
+ @container (min-width: 40rem) {
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-coverages { padding-top: 34px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-top: 40px; padding-bottom: 12px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-payment-context { padding-bottom: 12px; border-bottom: 1px solid var(--qc-line); }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { padding-bottom: 10px; border-bottom: 1px solid var(--qc-line); }
+ }
+}
+@container (max-width: 16rem) {
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-head { padding-block: 4px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-coverages { padding-top: 4px; }
+ .dora-quote-cards .quote-card-matrix-toolbar { margin-bottom: 2px; }
+ .dora-quote-cards .quote-card-comparison-controls { margin-block: 0; }
+ .dora-quote-cards .quote-card-coverage-legend { margin-bottom: 4px; }
+ .dora-quote-cards .quote-card-scroll-hint { margin-block: 2px; }
+}
+
+/* Private interior-allocation round. Keep annual budgets, readable type,
+   complete payment/status content, and all native 44px targets. */
+.dora-quote-cards .quote-card-grid { gap: 14.4px; }
+@container (min-width: 14rem) {
+ .dora-quote-cards .quote-card-price > .quote-card-payment-schedule { margin-top: 12px; padding-block: 6px 5px; gap: 0; }
+ .dora-quote-cards .quote-card-price .quote-card-payment-row { min-height: 33px; align-items: center; }
+}
+@container (min-width: 14rem) and (max-width: 320px) {
+ .dora-quote-cards .quote-card-price > .quote-card-payment-schedule { padding-block: 10px 1px; }
+}
+
+@media (min-width: 1000px) {
+ .dora-quote-cards .quote-card-comparison-dialog { width: min(65rem,calc(100% - 48px)); max-width: min(65rem,calc(100% - 48px)); }
+ @container (min-width: 14rem) {
+  .dora-quote-cards .quote-card-price > .quote-card-payment-schedule { margin-top: 14px; }
+  .dora-quote-cards .quote-card-price .quote-card-payment-row { min-height: 34px; }
+ }
+ @container (min-width: 40rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-top: 46px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-payment-context { padding-bottom: 8px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { padding-bottom: 0; }
+  .dora-quote-cards .cross-offer-comparison-table tbody th,
+  .dora-quote-cards .cross-offer-comparison-table tbody td { padding-block: .7825rem; }
+ }
+}
+@media (max-width: 480px) {
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-head h2 { font-size: 1.45rem; line-height: 1.05; }
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-head { padding-inline: 12.8px; }
+ .dora-quote-cards .quote-details-dialog .product-comparison-scroll { margin-inline: 12.8px; width: calc(100% - 25.6px); }
+ @container (min-width: 16rem) {
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-coverages { padding-top: 4px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-matrix-toolbar { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; margin-inline: 12.8px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-comparison-controls { margin-inline: 0; }
+  .dora-quote-cards .quote-details-dialog .quote-card-coverage-legend { row-gap: 0; margin-bottom: 2px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-top: 46px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-payment-context { margin-bottom: 4px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-comparison-context { margin-bottom: 0; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-flow { padding-bottom: 6px; }
+ }
+ @container (max-width: 16rem) {
+  /* Reserve only the first line for close. Later title lines use the full
+     width, rather than forcing a permanently narrow enlarged title track. */
+  .dora-quote-cards .quote-details-dialog .quote-card-dialog-head { display: block; padding-inline: 3px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-coverages { padding-top: 0; }
+  .dora-quote-cards .quote-details-dialog .quote-card-dialog-head h2::before { content: ''; float: right; width: 52px; height: 44px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-dialog-head > .quote-card-close { position: absolute; top: 4px; right: 3px; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-scroll { margin-inline: 0; width: 100%; }
+ }
+}
+@media (max-width: 379px) {
+ @container (min-width: 16rem) {
+  /* Recover neighboring-header reach without changing text or body cells. */
+  .dora-quote-cards .quote-details-dialog .product-comparison-table thead th.is-selected-product { padding-inline: 2px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { margin-bottom: 24px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-flow { padding-bottom: 2px; }
+ }
+}
+@media (min-width: 380px) and (max-width: 480px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-payment-context { margin-bottom: 0; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-flow { padding-bottom: 10px; }
+ }
+}
+@media (min-width: 481px) and (max-width: 999px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .quote-details-dialog .quote-card-dialog-head { padding-block: 6px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-coverages { padding-top: 10px; }
+ }
+ @container (min-width: 30rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-top: 46px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-comparison-context { margin-bottom: 20px; }
+ }
+}
+
+/* Normal details: allocate noninteractive stack whitespace, not type or body
+   tracks. The dialog is the inline-size owner; rem guards retain enlarged
+   layouts and the existing phone neighboring-column budget unchanged. */
+@media (min-width: 481px) and (max-width: 999px) {
+ @container (min-width: 30rem) {
+  .dora-quote-cards .product-comparison-table thead th { padding-block: 6px; }
+  .dora-quote-cards .product-comparison-table thead .compare-frequency-label { margin-top: 0; }
+  .dora-quote-cards .product-comparison-table thead .selected-product-badge { margin-top: 2px; }
+  .dora-quote-cards .product-comparison-table thead .compare-header-price { margin-top: 2px; }
+ }
+}
+@media (min-width: 1000px) {
+ @container (min-width: 50rem) {
+  .dora-quote-cards .product-comparison-table thead th { padding-block: 6px; }
+  .dora-quote-cards .product-comparison-table thead .compare-frequency-label { margin-top: 0; }
+  .dora-quote-cards .product-comparison-table thead .selected-product-badge { margin-top: 2px; }
+  .dora-quote-cards .product-comparison-table thead .compare-header-price { margin-top: 2px; }
+ }
+}
+
+/* Same-owner tablet roles: preserve name wrapping and intrinsic body tracks. */
+.dora-quote-cards .product-name-frequency-group { display: contents; }
+@media (min-width:481px) and (max-width:999px) {
+ @container (min-width:30rem) {
+  .dora-quote-cards .quote-details-dialog .product-comparison-table { --role-packing-scope: 1; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-table th.role-packed .product-name-frequency-group { display:block; position:relative; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-table th.role-packed .product-compare-name { text-align:start; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-table th.role-packed .compare-frequency-label { position:absolute; inset-inline-end:0; inset-block-end:0; margin:0; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-table th.role-packed .selected-product-badge { padding-block:1px; margin-top:0; }
+ }
+}
+
+/* Details amounts are authoritative runs, not arbitrary word-wrap points.
+   Flex intrinsic allocation stacks only when the label and value cannot share
+   a row. Oversized supported values retain native, explicitly guided travel. */
+.dora-quote-cards .quote-card-detail-price dl { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.dora-quote-cards .quote-card-detail-price dl > div { min-width: 0; }
+.dora-quote-cards .quote-card-detail-price dd { white-space: nowrap; overflow-wrap: normal; overflow-x: auto; max-width: 100%; text-align: left; }
+.dora-quote-cards .quote-card-detail-price dt { overflow-wrap: normal; overflow-x: auto; max-width: 100%; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="monthly"] .quote-card-payment-row,
+.dora-quote-cards .quote-card-detail-price[data-frequency="monthly"] .quote-card-price-grid > div { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="monthly"] dt { flex: 1 1 7rem; min-width: 0; }
+.dora-quote-cards .quote-card-detail-price[data-frequency="monthly"] dd { flex: 0 1 auto; }
+.dora-quote-cards .quote-card-detail-price [data-label-overflow="true"] dt,
+.dora-quote-cards .quote-card-detail-price [data-amount-overflow="true"] dd { min-height: 44px; }
+.dora-quote-cards .quote-card-detail-price [data-label-overflow="true"]::after,
+.dora-quote-cards .quote-card-detail-price [data-amount-overflow="true"]::after { content: '↔ Desplaza para ver el importe completo'; display: block; flex-basis: 100%; grid-column: 1 / -1; font-size: .75rem; line-height: 1.2; }
+.dora-quote-cards .quote-card-detail-price [data-label-overflow="true"]::after { content: '↔ Desplaza para ver el contenido completo'; }
+.dora-quote-cards .quote-card-detail-price dt:focus-visible,
+.dora-quote-cards .quote-card-detail-price dd:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* Embedded successor: source-specific paint, never a status reinterpretation.
+   Table-only selectors deliberately leave the four-state legend compact. */
+.dora-quote-cards .quote-card-frequency { background: rgba(255,255,255,.12); }
+.dora-quote-cards .quote-card-frequency-tab { border-radius: 14px; }
+.dora-quote-cards .quote-card-frequency-tab[aria-pressed="true"] { text-decoration-color: #d6f568; }
+.dora-quote-cards .quote-card-compare-table .quote-card-status-indicator[data-source-status="covered"],
+.dora-quote-cards .quote-card-compare-table .quote-card-status-indicator[data-source-status="not_covered"] {
+ display: inline-flex; align-items: center; justify-content: center;
+ min-width: 2rem; min-height: 1.5rem; padding-inline: .4rem;
+ border-radius: 999px; font-size: 1rem; line-height: 1.2;
+}
+.dora-quote-cards .quote-card-compare-table .quote-card-status-indicator[data-source-status="covered"] { background: #e6f4ec; }
+.dora-quote-cards .quote-card-compare-table .quote-card-status-indicator[data-source-status="not_covered"] { background: #fde8eb; }
+.dora-quote-cards .quote-card-compare-table .quote-card-value:has(> .quote-card-status-indicator) { background: transparent; padding: 0; }
+/* Details and comparison are scoped separately: restore painted nested type,
+   not a nominal font on the cell. Intrinsic tracks retain their scroll owner. */
+.dora-quote-cards .quote-details-dialog .product-comparison-table .quote-card-value-currency,
+.dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table .quote-card-value-currency { font-size: .75em; }
+.dora-quote-cards .quote-details-dialog .product-comparison-table .quote-card-value-qualifier,
+.dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table .quote-card-value-qualifier { font-size: .625rem; white-space: nowrap; overflow-wrap: normal; }
+@media (max-width: 480px) {
+ .dora-quote-cards .quote-details-dialog .product-comparison-table .quote-card-row-label { font-size: .8rem; }
+ .dora-quote-cards .quote-details-dialog .product-comparison-table .quote-card-value { font-size: .8rem; }
+ .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table .quote-card-row-label { font-size: .8rem; }
+ .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table .quote-card-value { font-size: .8rem; }
+}
+
+/* Shared row context replaces only genuinely homogeneous cell qualifiers.
+   It remains visible, scales with the root, and may wrap without clipping. */
+.dora-quote-cards .quote-card-row-context { display: block; margin-top: 2px; font-size: .625rem; font-weight: 700; line-height: 1.2; overflow-wrap: normal; }
+.dora-quote-cards .quote-card-legend-entry { min-width: 0; }
+
+/* Focused composition correction: a single, complete, always-visible price tile.
+   Intrinsic amount scrollers and their overflow guidance remain unchanged. */
+.dora-quote-cards .quote-card-detail-price[data-frequency] { display: block; }
+.dora-quote-cards .quote-card-payment-frequency { margin: 0 0 4px; color: var(--qc-muted); font-size: .8rem; }
+.dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary { display: block; max-width: none; padding: 8px 12px; margin: 0 0 10px; border: 1px solid var(--qc-line); border-radius: 10px; background: var(--qc-canvas); }
+@container (min-width: 30rem) {
+ .dora-quote-cards .quote-card-detail-price[data-frequency] { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 12px; align-items: end; }
+ .dora-quote-cards .quote-card-detail-price[data-frequency] h3,
+ .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-frequency { grid-column: 1 / -1; }
+ .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-continue { grid-column: 2; width: auto; max-width: 18rem; }
+ .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary { margin-bottom: 0; }
+}
+.dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary dl { max-width: none; margin: 0; padding: 0; border: 0; background: transparent; gap: 0; }
+.dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary dl > div { display: flex; flex-wrap: wrap; gap: 2px 8px; padding-block: 4px; }
+.dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary dt { flex: 1 1 7rem; }
+.dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary dd { flex: 0 1 auto; }
+@container (min-width: 50rem) {
+ .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary .quote-card-detail-payment-schedule { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); column-gap: 16px; }
+ .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary .quote-card-detail-payment-schedule > div { display: block; border-bottom: 0; }
+ .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-payment-summary .quote-card-detail-payment-schedule dt { margin-bottom: 4px; }
+}
+@media (min-width: 481px) and (max-width: 999px) {
+ @container (min-width: 30rem) {
+  .dora-quote-cards .cross-offer-comparison-table th,
+  .dora-quote-cards .cross-offer-comparison-table td { padding-block: 6px; }
+ }
+}
+.dora-quote-cards .quote-card-compare-table thead .row-label,
+.dora-quote-cards .selected-product-badge,
+.dora-quote-cards .quote-card-row-context { text-transform: uppercase; }
+.dora-quote-cards .quote-card-row-context { color: var(--qc-muted); }
+.dora-quote-cards .quote-card-compare-table .quote-card-status-indicator[data-source-status="covered"],
+.dora-quote-cards .quote-card-compare-table .quote-card-status-indicator[data-source-status="not_covered"] { border-radius: 9px; min-width: 2.375rem; min-height: 1.875rem; }
+@media (min-width: 1000px) {
+ @container (min-width: 40rem) {
+  .dora-quote-cards .cross-offer-comparison-table tbody th,
+  .dora-quote-cards .cross-offer-comparison-table tbody td { padding-block: .65rem; }
+ }
+ @container (min-width: 14rem) {
+  .dora-quote-cards .quote-card-head { row-gap: 16px; padding-top: 20px; }
+  .dora-quote-cards .quote-card-assistance-section h3 { padding-top: 11px; }
+ }
+}
+@container (min-width: 14rem) and (max-width: 320px) {
+ /* Exact cents plus two 44px tabs cannot share the 270px track at 35px.
+    Retain the compact headline rather than adding an extra control row. */
+ .dora-quote-cards .quote-card-price-value { font-size: 1.875rem; }
+}
+@media (max-width: 480px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .product-comparison-table { width: 22.625rem; min-width: 22.625rem; }
+  .dora-quote-cards .product-comparison-table .product-compare-name { overflow-wrap: anywhere; }
+  .dora-quote-cards .product-comparison-table .selected-product-badge { padding-inline: 0; text-transform: none; }
+ }
+}
+@media (min-width: 380px) and (max-width: 480px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .product-comparison-table { width: 23.7675rem; min-width: 23.7675rem; }
+ }
+}
+
+/* Normal-scale refinement: preserve painted type and intrinsic overflow;
+   recover excess cell padding rather than shrinking labels or qualifiers. */
+.dora-quote-cards .quote-details-dialog,
+.dora-quote-cards .quote-details-dialog .quote-card-dialog-flow { max-height: calc(100dvh - 32px); }
+@media (max-width: 999px) {
+ @container (min-width: 14rem) {
+  .dora-quote-cards .quote-card-assistance-section h3 { padding-block: 8px 3px; }
+ }
+}
+@media (max-width: 480px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .product-comparison-table th,
+  .dora-quote-cards .product-comparison-table td { padding-block: 6.75px; }
+  .dora-quote-cards .cross-offer-comparison-table th,
+  .dora-quote-cards .cross-offer-comparison-table td { padding-block: 6px; }
+ }
+}
+
+/* Retained C1 subset: close placement and title gutter only. The equal-size
+   subtitle trial is archived, not shipped: unchanged spacing guard freezes
+   the original subtitle type. Strict capacity avoids the enlarged boundary. */
+@media (max-width: 480px) {
+ @container (width > 16rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-inline: 20px; grid-template-columns: minmax(0,1fr) 44px; }
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head > .quote-card-close { position: absolute; top: 16px; right: 16px; }
+ }
+}
+
+/* C2 experiment: align preamble to title without changing semantic content. */
+@media (max-width:480px) {
+ @container (width > 16rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-comparison-controls,
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-payment-context { margin-inline:20px; }
+ }
+}
+@media (max-width:379px) {
+ @container (width > 16rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { margin-bottom:6px; }
+ }
+}
+
+/* C3 experiment: recover only noninteractive two-offer cell padding.
+   Keep .8rem nested painted labels and intrinsic exact-price allocation. */
+@media (max-width:480px) {
+ @container (width > 16rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table[data-offer-count="2"] th,
+  .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table[data-offer-count="2"] td { padding-inline:2px; }
+ }
+}
+
+/* Desktop lower grouping follows rendered schedule roles and intrinsic content.
+   Four or more roles retain the existing roomy allocation. For shorter schedules,
+   max-content measures real labels/amounts; the zero minimum lets the track shrink
+   to available space, preserving existing native overflow for unbounded values.
+   No data-dependent exceptions, extra markup, or root-enlargement override. */
+@media (min-width: 1000px) {
+ @container (min-width: 50rem) {
+  .dora-quote-cards .quote-card-detail-price[data-frequency]:not([data-frequency="annual"]):has(.quote-card-detail-payment-schedule > :nth-child(2)):not(:has(.quote-card-detail-payment-schedule > :nth-child(4))) {
+   grid-template-columns: minmax(0,max-content) auto;
+   justify-content: start;
+  }
+  .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-detail-payment-schedule:has(> :nth-child(2)):not(:has(> :nth-child(3))) {
+   grid-template-columns: repeat(2,minmax(9rem,1fr));
+  }
+  .dora-quote-cards .quote-card-detail-price[data-frequency] .quote-card-detail-payment-schedule:has(> :nth-child(3)):not(:has(> :nth-child(4))) {
+   grid-template-columns: repeat(3,minmax(9rem,1fr));
+  }
+ }
+}
+
+/* Round8 authorized C1/D1/D2: restore the painted phone subtitle,
+   source tablet viewport edges and desktop outer-height whitespace.
+   Rem/capacity guards retain actual enlarged text and intrinsic content.
+   7.203125px is the frozen source scroller inset delta (layout pixels);
+   5.390625px retains a lower edge/focus gutter after removing the
+   12px summary-top gap and 14.609375px of the old 20px bottom padding. */
+
+@media (max-width:379px) {
+ .dora-quote-cards .quote-card-comparison-subtitle { font-size:1.55rem; overflow-wrap:anywhere; }
+}
+@media (min-width:481px) and (max-width:999px) {
+ @container (min-width:30rem) {
+ .dora-quote-cards .quote-details-dialog .product-comparison-scroll { margin-inline:-7.203125px; width:calc(100% + 14.40625px); }
+ }
+}
+@media (min-width:1000px) {
+ @container (min-width:50rem) {
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-flow { padding-bottom:5.390625px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price { padding-top:0; }
+ }
+}
+
+/* Source-backed comparison subtitle and tablet table edges only. */
+@media (max-width:480px) {
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-comparison-subtitle { font-size:1.55rem; overflow-wrap:anywhere; }
+}
+@media (min-width:481px) and (max-width:999px) {
+ @container (min-width:30rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .quote-card-cross-comparison-scroll { margin-inline:-10.40625px; width:calc(100% + 20.8125px); }
+ }
+}
+
+/* Round26 private layout: balance full comparison labels within existing
+   intrinsic tracks. Keep protected .8rem type, row spacing and dialog geometry. */
+@media (max-width: 480px) {
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-row-label { text-wrap: balance; }
+}
+/* Default-theme supporting schedule terms only. Preserve the authoritative
+   schedule Total, every premium-breakdown label (including discrepant totals),
+   and all high-contrast labels with their baseline inherited ink. */
+.dora-quote-cards[data-theme="default"] .quote-card-payment-summary .quote-card-detail-payment-schedule > :not(:last-child) dt { color: var(--qc-muted); }
+
+/* The phone keeps the live filter and complete legend with the table. At
+   enlarged sizes or on short screens allow the preamble to scroll away. */
+.dora-quote-cards .quote-card-detail-key { display: contents; }
+@media (max-width: 480px) and (min-height: 560px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .quote-card-detail-key { display: flow-root; position: sticky; top: var(--detail-head, 0px); z-index: 8; background: var(--qc-surface, white); padding-block: 2px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 4px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price .quote-card-payment-summary,
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price .quote-card-continue { grid-column: 1 / -1; margin-block: 0; }
+  .dora-quote-cards .quote-card-detail-price[data-frequency=annual] .quote-card-detail-payment-schedule:has(> :nth-child(2)):not(:has(> :nth-child(3))) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .dora-quote-cards .quote-card-detail-price[data-frequency=annual] .quote-card-detail-payment-schedule:has(> :nth-child(2)):not(:has(> :nth-child(3))) > div { display: block; }
+ }
+}
+@media (min-width: 375px) and (max-width: 480px) {
+ @container (min-width: 18rem) {
+  .dora-quote-cards .cross-offer-comparison-table[data-offer-count="2"] .compare-label-col { width: 30%; }
+  .dora-quote-cards .cross-offer-comparison-table[data-offer-count="2"] .compare-offer-col { width: 35%; }
+  .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table[data-offer-count="2"] thead th { height: 3.45rem; }
+  /* Alternate the middle help target to the leading edge. Each 44px
+     target keeps its own lane without forcing every text row to 44px. */
+  .dora-quote-cards .quote-card-assistance .quote-card-coverage { min-height: 36px; }
+  .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(even) { padding-inline: 46px 12px; }
+  .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(even) .quote-card-help { left: 0; right: auto; }
+  .dora-quote-cards .quote-card-assistance .quote-card-coverage:last-child { min-height: 44px; }
+ }
+}
+
+/* Round31: narrow details retain a real scrolling viewport and the entire
+   payment schedule. Reclaim vertical chrome rather than moving scroll origins. */
+@media (max-width: 359px) {
+ @container (min-width: 16rem) {
+  .dora-quote-cards .quote-details-dialog .quote-card-dialog-head { padding-block: 11px; }
+  .dora-quote-cards .quote-details-dialog .quote-details-flow { padding-bottom: 8px; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-table[data-offer-count="3"] { table-layout: fixed; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-table[data-offer-count="3"] .compare-label-col { width: 6rem; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-table[data-offer-count="3"] .compare-offer-col { width: auto; }
+  .dora-quote-cards .quote-details-dialog .quote-card-row-label { overflow-wrap: anywhere; }
+  .dora-quote-cards .quote-details-dialog .quote-card-exclusions { padding-top: 6px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-exclusions ul { margin-block: 4px 0; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] { padding-top: 2px; row-gap: 3px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] h3 { grid-column: 1; margin: 0; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-frequency { grid-column: 2; margin: 0; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary { padding: 4px 8px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-continue { padding-block: 6px; min-height: 44px; }
+ }
+}
+/* The two-offer table already has a 30/35/35 colgroup. Make that allocation
+   authoritative rather than letting the longest row label displace prices. */
+@media (min-width: 375px) and (max-width: 480px) {
+ @container (min-width: 18rem) {
+  .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table[data-offer-count="2"] { table-layout: fixed; width: 100%; }
+  .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table[data-offer-count="2"] .quote-card-row-label { font-size: .72rem; font-weight: 650; line-height: 1.22; overflow-wrap: anywhere; }
+ }
+}
+
+/* Normal-scale narrow dialogs: keep the existing column allocation and
+   interaction targets; tighten only painted labels and noninteractive rows. */
+@media (max-width:359px) { @container (min-width:16rem) {
+ .dora-quote-cards .quote-details-dialog .product-comparison-table tbody th.row-label { padding-inline: 2px; }
+ .dora-quote-cards .quote-details-dialog .product-comparison-table .quote-card-row-label { font-size:.72rem; font-weight:650; line-height:1.17; text-wrap:pretty; }
+ .dora-quote-cards .quote-details-dialog .quote-card-exclusions h3 { margin-bottom:2px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-exclusions ul { margin-top:2px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary { padding-block:2px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-row { padding-block:1px; }
+ .dora-quote-cards .quote-details-dialog .quote-details-flow { padding-bottom:4px; }
+} }
+@media (min-width:375px) and (max-width:480px) { @container (min-width:18rem) {
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-dialog-head { padding-block:36px 3px; }
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-differences { padding-inline:7px; min-height:44px; gap:7px; }
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-payment-context { margin-block:0 14px; }
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { margin-block:8px 4px; gap:3px 12px; font-size:.70rem; }
+ .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table[data-offer-count="2"] .quote-card-row-label { font-weight:600; line-height:1.17; }
+ .dora-quote-cards .quote-card-comparison-dialog .compare-value-cell .quote-card-status-danger { display:inline-grid; place-items:center; min-inline-size:1.45rem; min-block-size:1.45rem; border-radius:50%; background:#fff1f0; }
+} }
+
+/* Give the carrier mark and the two header bands their natural space on
+   mid-size phones; don't set a card height or reserve empty body rows. */
+@media (min-width:375px) and (max-width:480px) { @container (min-width:18rem) {
+ .dora-quote-cards .quote-card-logo { width:48px; height:48px; flex-basis:48px; }
+ .dora-quote-cards .quote-card-head { row-gap:12px; padding-bottom:12px; }
+} }
+/* Keep all four labels visible; wrap by content instead of reserving half
+   the legend for each entry. At larger root sizes labels wrap naturally. */
+.dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { display:flex; flex-wrap:wrap; gap:.15em .32em; align-items:baseline; }
+.dora-quote-cards .quote-card-comparison-dialog .quote-card-legend-entry { flex:0 1 auto; }
+/* Recover table space from outer insets and schedule-row padding. Keep the
+   exclusions, complete schedule and continuation in normal flow. */
+@media (max-width:640px) { @container (min-width:16rem) {
+ .dora-quote-cards .quote-details-dialog .quote-details-flow { padding-bottom:6px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-exclusions { padding-top:6px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-exclusions h3 { margin-bottom:2px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-exclusions ul { margin-block:2px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] { padding-top:2px; row-gap:3px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] h3 { margin:0; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary { padding-block:3px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary dl > div { padding-block:1px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-continue { min-height:44px; padding-block:6px; }
+} }
+
+/* Round34: give the authoritative total its own surface. Only split the
+   generated three-line schedule when both monetary tracks have room. */
+.dora-quote-cards .quote-details-dialog .quote-card-payment-summary .quote-card-payment-total {
+  background: var(--qc-canvas); border: 1px solid var(--qc-line); border-radius: 8px; padding: .35em .6em;
+}
+@media (max-width:640px) { @container (min-width:16rem) {
+ .dora-quote-cards .quote-details-dialog .quote-card-exclusions { padding: 9px 8px 0; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary { background: transparent; border: 0; padding: 0; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary dl > .quote-card-payment-total { padding: 5px 8px; }
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px 8px; padding-block: 4px; }
+ .dora-quote-cards .quote-card-shortlist { grid-template-columns: minmax(0,1fr) auto; }
+ .dora-quote-cards .quote-card-shortlist-context { grid-column: 1 / -1; display:flex; flex-flow:row wrap; justify-content:space-between; align-items:baseline; gap:2px 8px; }
+ .dora-quote-cards .quote-card-shortlist > button { width:100%; }
+} }
+@media (max-width:640px) { @container (min-width:19rem) {
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary .quote-card-detail-payment-schedule[data-generated-monthly] { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:2px 8px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price .quote-card-detail-payment-schedule[data-generated-monthly] > .quote-card-payment-row:not(:last-child) { grid-column:1; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price .quote-card-detail-payment-schedule[data-generated-monthly] > .quote-card-payment-total { grid-area:1 / 2 / 3 / 3; display:grid; grid-template-columns:1fr; align-content:center; }
+} }
+@media (min-width:375px) and (max-width:480px) { @container (min-width:18rem) {
+ /* Reserve a continuous rail for the facts. Adjacent targets occupy
+    different slots, not opposite ends of their respective text labels. */
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(n) { min-height:32px; padding-inline:10px 92px; }
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(even) .quote-card-help { left:auto; right:44px; }
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:last-child { min-height:44px; }
+ .dora-quote-cards .quote-card-assistance dt { font-weight:700; }
+ .dora-quote-cards .quote-card-actions.offer-actions { padding-block:8px; }
+} }
+
+@media (min-width:375px) and (max-width:480px) { @container (min-width:19rem) {
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary .quote-card-detail-payment-schedule[data-generated-monthly] { grid-template-columns:minmax(0,1fr) minmax(0,1.13fr) minmax(0,1.38fr); align-items:stretch; gap:5px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price .quote-card-detail-payment-schedule[data-generated-monthly] > .quote-card-payment-row:nth-child(n) { grid-area:auto; display:grid; grid-template-columns:minmax(0,1fr); align-content:space-between; gap:2px; }
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(n):not(:last-child) { min-height:26px; }
+ .dora-quote-cards .quote-card-actions.offer-actions { padding-block:14px; }
+} }
+/* The shortlist is a sibling of the cards, not their query descendant. */
+@media (min-width:375px) and (max-width:480px) {
+ .dora-quote-cards .quote-card-shortlist { padding:12px; row-gap:8px; column-gap:10px; grid-template-columns:minmax(0,1fr) minmax(min(6.4rem,30%),max-content); }
+ .dora-quote-cards .quote-card-shortlist-context { display:grid; gap:4px; justify-content:start; font-size:1rem; }
+ .dora-quote-cards .quote-card-shortlist-context > span { font-size:.875rem; }
+}
+
+/* Redistribute the phone card's internal space without changing the tap lanes
+   or compacting the magnified price scroller. */
+@media (min-width:375px) and (max-width:480px) { @container (min-width:19rem) {
+  .dora-quote-cards .quote-card-price-copy { min-height:3.225rem; display:grid; align-items:center; }
+  .dora-quote-cards .quote-card-price-value { line-height:.95; }
+  .dora-quote-cards .quote-card-details-trigger { margin-block-start:6px; }
+  .dora-quote-cards .quote-card-actions.offer-actions { padding-block:0 16px; }
+  .dora-quote-cards .quote-card-summary .quote-card-head { padding-block-end:18px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency] .quote-card-payment-summary .quote-card-detail-payment-schedule[data-generated-monthly] { grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px 8px; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price .quote-card-detail-payment-schedule[data-generated-monthly] > .quote-card-payment-total:nth-child(n) { grid-column:1/-1; display:flex; align-items:baseline; justify-content:space-between; }
+} }
+/* The comparison shelf is viewport-owned only on roomy desktop surfaces.
+   Keep an in-flow clearance for the results following the SDK. */
+@media (min-width:1100px) and (min-height:600px) {
+  .dora-quote-cards:has(> .quote-card-shortlist:not([hidden])) { padding-block-end:6rem; }
+  .dora-quote-cards .quote-card-shortlist:not([hidden]) { position:fixed; inset:auto 0 22px; margin:0 auto; width:min(58.75rem,calc(100% - 24px)); box-sizing:border-box; }
+}
+
+/* The embedding results shell owns clearance after its pagination button. */
+@media (min-width:1100px) and (min-height:600px) {
+  .dora-quote-cards:has(> .quote-card-shortlist:not([hidden])) { padding-block-end:0; }
+}
+/* Two staggered 44px help targets between label and right-aligned value.
+   Use only when the card has room; enlarged and narrow layouts stay intact. */
+@media (min-width:375px) and (max-width:480px) { @container (min-width:22rem) {
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(n) { padding-inline:4px; grid-template-columns:minmax(0,1fr) 88px minmax(5.6rem,max-content); column-gap:0; }
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage dd { grid-column:3; justify-self:end; }
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(n) .quote-card-help { grid-column:2; left:0; right:auto; }
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(even) .quote-card-help { left:44px; }
+} }
+
+/* Reserve the offer tracks before measuring their contents. Apply only to
+   the two-offer layout with room at the user's root font size. */
+@media (max-width: 340px) { @container (min-width: 16rem) {
+  .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] {
+    table-layout: fixed; width: 100%; min-width: 0;
+  }
+  .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] .compare-label-col { width: 36%; }
+  .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] .compare-offer-col { width: 32%; }
+  .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] .quote-card-row-label {
+    font-size: .625rem; font-weight: 750; line-height: 1.22; overflow-wrap: break-word;
+  }
+} }
+/* Keep the real installments in reading order. Make the final total a
+   full-width price panel rather than another installment-sized line. */
+@media (min-width: 375px) and (max-width: 480px) { @container (min-width: 19rem) {
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency="monthly"] .quote-card-payment-summary dl[data-generated-monthly] > .quote-card-payment-total:nth-child(n) {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: .2rem;
+    align-content: center; padding: .55rem .75rem; min-height: 3.5rem;
+  }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency="monthly"] .quote-card-payment-total dt { color: var(--qc-muted); font-size: .72rem; text-transform: uppercase; }
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency="monthly"] .quote-card-payment-total dd { text-align: start; justify-self: start; font-weight: 800; }
+} }
+
+/* Keep the 36/32/32 tracks and the existing glyph size. The two cell
+   insets remove the last few pixels needed for “Daños materiales”. */
+@media (max-width:340px) { @container (min-width:16rem) {
+ .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] tbody th.row-label { padding-inline:0; }
+ .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] .quote-card-row-label { text-wrap:wrap; }
+} }
+/* Share the final row between the total and continuation. The schedule
+   keeps its semantic grouping; the action owns a separate grid cell. */
+@supports (grid-template-rows:subgrid) {
+ @media (min-width:375px) and (max-width:480px) { @container (min-width:19rem) {
+  .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency="monthly"]:has(dl[data-generated-monthly]) {
+   display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:8px; padding-inline: 0; padding-bottom:.5rem;
+   & > h3 {grid-area:1/1;}
+   & > .quote-card-payment-frequency {grid-area:1/2;justify-self:end;}
+   & > .quote-card-payment-summary, & .quote-card-payment-summary dl[data-generated-monthly] {
+    grid-area:2/1/4/3; display:grid; grid-template-columns:subgrid; grid-template-rows:subgrid;
+   }
+   & .quote-card-payment-summary dl[data-generated-monthly] {grid-area:1/1/3/3;}
+   & .quote-card-payment-summary dl[data-generated-monthly] > .quote-card-payment-total:nth-child(n) {grid-area:2/1;min-height:4rem;}
+   & > .quote-card-continue {grid-area:3/2;align-self:center;min-height:44px;min-width:0;padding-inline:.375rem;white-space:normal;}
+  }
+ } }
+}
+
+/* Two-offer phone comparison: enlarge the carrier band and give the body
+   rows reading space, without changing the column tracks or loss labels. */
+@media (max-width:340px) { @container (min-width:16rem) {
+ .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] {
+  & thead th { padding-block:1rem; }
+  & tbody :is(th,td) { padding-block:.625rem; }
+  & td .quote-card-status-danger { display:inline-grid; place-items:center; min-inline-size:2.375rem; min-block-size:1.875rem; background:#fff0ee; border-radius:.5rem; font-weight:800; }
+ }
+} }
+/* Fit the value to its intrinsic width. Preserve both 44px help slots. */
+@media (min-width:375px) and (max-width:480px) { @container (min-width:22rem) {
+ .dora-quote-cards .quote-card-assistance .quote-card-coverage:nth-child(n) { grid-template-columns:minmax(0,1fr) 88px fit-content(32%); }
+} }
+
+/* Allocate an identity band, rather than stretching the two actions. */
+@media (min-width:375px) { @container (min-width:21rem) {
+ .dora-quote-cards .quote-card-head .quote-card-identity {min-block-size:3.34rem; align-items:center; gap:.625rem;}
+ .dora-quote-cards .quote-card-head .quote-card-logo {width:3rem;height:3rem;flex-basis:3rem;}
+ .dora-quote-cards .quote-card-head .quote-card-icon-actions {align-self:center;gap:.5rem;}
+} }
+@media (min-width:375px) and (max-width:480px) { @container (min-width:21rem) {
+ .dora-quote-cards .quote-card-summary .quote-card-head {row-gap:.40625rem;}
+ /* Separate the annual total from installment facts. Keep both real amounts,
+    exclusions and the continuation in their reading order. */
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency="annual"] {
+   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .5rem;
+   & > h3 {grid-area:1/1;align-self:center;}
+   & > .quote-card-payment-frequency {grid-area:1/2;align-self:center;}
+   & > .quote-card-payment-summary {grid-area:2/1/3/-1;}
+   & > .quote-card-continue {grid-area:3/1/4/-1;min-height:44px;}
+   & .quote-card-payment-summary dl.quote-card-detail-payment-schedule {display:grid;grid-template-columns:minmax(0,1fr);gap:.2rem;}
+   & dl.quote-card-detail-payment-schedule > .quote-card-payment-row:nth-child(n) {display:flex;justify-content:space-between;align-items:baseline;min-width:0;}
+   & dl.quote-card-detail-payment-schedule > .quote-card-payment-total:nth-child(n) {padding:.5rem .75rem;font-weight:800;}
+ }
+} }
+
+/* Annual settlement: the schedule and final amount precede the separate action. */
+.dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency="annual"]:has(.quote-card-detail-payment-schedule > :nth-child(2)) {
+ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.25rem .5rem; align-items:start;
+ & > h3 {grid-area:1/1;align-self:baseline;}
+ & > .quote-card-payment-frequency {grid-area:1/2;align-self:baseline;}
+ & > .quote-card-payment-summary {grid-area:2/1/3/-1;width:100%;min-width:0;max-width:none;box-sizing:border-box;padding:0;border:0;background:transparent;margin:0;}
+ & > .quote-card-continue {grid-area:3/1/4/-1;min-height:44px;}
+ & .quote-card-payment-summary dl.quote-card-detail-payment-schedule {display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem;}
+ & dl.quote-card-detail-payment-schedule > .quote-card-payment-row:nth-child(n) {grid-column:1/-1;min-width:0;}
+ & dl.quote-card-detail-payment-schedule > .quote-card-payment-row:not(.quote-card-payment-total) {display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;}
+ & dl.quote-card-detail-payment-schedule > .quote-card-payment-total:nth-child(n) {display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:.25rem;min-height:3.5rem;padding:.5rem .75rem;box-sizing:border-box;border-radius:.75rem;}
+ & dl.quote-card-detail-payment-schedule > .quote-card-payment-total :is(dt,dd) {grid-column:1;grid-row:auto;text-align:start;justify-self:stretch;}
+ & .quote-card-payment-total dt {text-transform:uppercase;font-size:.7rem;letter-spacing:.025em;}
+}
+@media (max-width:374px) { @container (min-width:17rem) {
+ .dora-quote-cards .quote-card-head .quote-card-logo {width:3rem;height:3rem;flex-basis:3rem;}
+} }
+@media (min-width:375px) and (max-width:480px) { @container (min-width:21rem) {
+ .dora-quote-cards .quote-card-summary .quote-card-head {padding-bottom:.625rem;}
+ .dora-quote-cards .quote-card-summary .quote-card-coverages {padding-top:.5rem;}
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-comparison-context {margin-top:.625rem;margin-inline-start:.625rem;}
+ .dora-quote-cards .quote-card-comparison-dialog .quote-card-coverage-legend {display:flex;flex-wrap:wrap;column-gap:.45rem;row-gap:.125rem;margin-inline:.625rem;}
+ .dora-quote-cards .quote-card-comparison-dialog .cross-offer-comparison-table .row-label .quote-card-row-label {font-size:.64rem;line-height:1.15;font-weight:700;}
+} }
+@media (min-width:481px) and (max-width:700px) { @container (min-width:21rem) {
+ /* Spend redundant action-band padding, not the coverage/help hit areas. */
+ .dora-quote-cards .offer-card .quote-card-actions {padding-bottom:.25rem;}
+ .dora-quote-cards .offer-card .quote-card-actions .quote-card-action {min-height:44px;height:auto;padding-block:.4375rem;}
+} }
+@media (min-width:1024px) { @container (min-width:21rem) {
+ .dora-quote-cards .quote-card-summary .quote-card-head {padding-block:1rem .625rem;row-gap:.875rem;}
+} }
+
+/* Balance the narrow annual/monthly price band against the three-row help rail.
+   The 44px targets tile edge-to-edge in the last column; the visible icons
+   stay centered on their own 40px rows. Longer labels may still grow. */
+@media (max-width:340px) { @container (min-width:17rem) {
+ .dora-quote-cards .quote-card-summary .quote-card-head {row-gap:.625rem;padding-bottom:.875rem;}
+ .dora-quote-cards .quote-card-price .quote-card-price-value {font-size:2rem;}
+ .dora-quote-cards .quote-card-price .quote-card-frequency-tab {font-size:.75rem;}
+ .dora-quote-cards .quote-card-assistance:has(> :nth-child(3):last-child) > .quote-card-coverage:nth-child(n) {min-height:40px;height:auto;}
+ .dora-quote-cards .quote-card-assistance:has(> :nth-child(3):last-child) > .quote-card-coverage {--rail-offset:-10px;}
+ .dora-quote-cards .quote-card-assistance:has(> :nth-child(3):last-child) > .quote-card-coverage:nth-child(2) {--rail-offset:-6px;}
+ .dora-quote-cards .quote-card-assistance:has(> :nth-child(3):last-child) > .quote-card-coverage:nth-child(3) {--rail-offset:-2px;}
+ .dora-quote-cards .quote-card-assistance:has(> :nth-child(3):last-child) .quote-card-help {top:calc(50% + var(--rail-offset));}
+ .dora-quote-cards .quote-card-assistance:has(> :nth-child(3):last-child) .quote-card-help::after {transform:translateY(calc(0px - var(--rail-offset)));}
+} }
+/* Pair the schedule's single payment with its heading, leaving the total and
+   continuation on their own full rows. The enlarged layout stays stacked. */
+@media (min-width:375px) and (max-width:480px) { @container (min-width:21rem) {
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price[data-frequency="annual"]:has(.quote-card-detail-payment-schedule > :nth-child(2):last-child) {
+   grid-template-columns:minmax(0,1fr) auto;row-gap:.125rem;
+   & > h3 {grid-area:1/1;}
+   & > .quote-card-payment-frequency {grid-area:2/1;margin:0;}
+   & > .quote-card-payment-summary {grid-area:1/1/4/-1;display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;}
+   & dl.quote-card-detail-payment-schedule {grid-area:1/1/4/-1;display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;gap:inherit;}
+   & dl.quote-card-detail-payment-schedule > .quote-card-payment-row:first-child {grid-area:1/2/3/3;display:grid;align-content:center;justify-items:end;row-gap:0;}
+   & dl.quote-card-detail-payment-schedule > .quote-card-payment-total:nth-child(2) {grid-area:3/1/4/-1;min-height:3rem;padding-block:.3125rem;gap:.125rem;}
+   & > .quote-card-continue {grid-area:4/1/5/-1;}
+ }
+ .dora-quote-cards .quote-details-dialog .product-comparison-table .row-label .quote-card-row-label {font-size:.675rem;line-height:1.15;}
+} }
+
+/* Emphasize the exact amount and active period rather than the supporting copy. */
+.dora-quote-cards .quote-card-price .quote-card-frequency-tab[aria-pressed="false"] {color:rgba(255,255,255,.76);}
+.dora-quote-cards .quote-card-price .quote-card-price-meta {color:rgba(255,255,255,.82);font-weight:820;}
+@media (max-width:340px) { @container (min-width:17rem) {
+ .dora-quote-cards .quote-card-price .quote-card-price-value {font-size:2.0625rem;line-height:1.12;}
+ .dora-quote-cards .quote-card-price .quote-card-frequency-tab {font-size:.78125rem;}
+} }
+/* Restore the amount as a stronger cue than the period in compact tables. */
+@media (min-width:375px) and (max-width:480px) { @container (min-width:21rem) {
+ .dora-quote-cards .quote-card-compare-table thead .compare-header-price {font-size:.8125rem;font-weight:950;line-height:1rem;}
+ .dora-quote-cards .cross-offer-comparison-table thead .compare-header-price {font-size:.92rem;line-height:1.08rem;}
+} }
+
+@media (max-width:340px) { @container (min-width:17rem) {
+ .dora-quote-cards .quote-card-price .quote-card-price-copy {padding-block-start:.75rem;}
+ .dora-quote-cards .quote-card-summary .quote-card-head {padding-block-end:.5625rem;}
+ .dora-quote-cards .quote-card-price .quote-card-frequency {align-self:start;margin-block-start:1px;}
+} }
+
+/* The disclosure now sits within the coverage inset, not outside it. */
+@media (width: 320px) {
+ .dora-quote-cards .quote-card:first-child .quote-card-coverages > .quote-card-details-trigger {width:calc(100% - 4px);margin-inline:2px;}
+}
+
+@media (max-width: 320px) {
+  .dora-quote-cards .quote-details-dialog .product-comparison-sticky-table.compact-scrolled-monthly thead th { padding-block: 0; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-sticky-table.compact-scrolled-monthly :is(.compare-frequency-label,.compare-header-price) { display: none; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-sticky-table.compact-scrolled-monthly .selected-product-badge { margin-block: 0; padding-block: 0; border-block: 0; }
+  .dora-quote-cards .quote-details-dialog .product-comparison-sticky-table.compact-scrolled-monthly .compare-concept-head::after { content: "Mensual"; display: block; text-transform: none; }
+}
+
+/* Option A: reserve the wider of the two amounts before fitting the capsule. */
+.dora-quote-cards .quote-card-head .quote-card-price {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding-inline-start:0;
+}
+.dora-quote-cards .quote-card-head .quote-card-price .quote-card-price-copy {
+  display:grid; grid-template-columns:minmax(0,max-content); align-items:center;
+  flex:1 0 max-content; max-width:100%; padding:0; margin:0;
+}
+.dora-quote-cards .quote-card-price .quote-card-price-copy > strong {
+  grid-area:1/1; width:max-content; white-space:nowrap;
+}
+/* At large text sizes spend a full row on the amount, using compact typography
+   rather than breaking a currency string or scaling the whole card. */
+@container (max-width:16rem) {
+  .dora-quote-cards .quote-card-head .quote-card-price .quote-card-price-value {font-size:1.625rem;}
+}
+.dora-quote-cards .quote-card-price-reserve { visibility:hidden; pointer-events:none; }
+.dora-quote-cards .quote-card-head .quote-card-price .quote-card-frequency {
+  flex:0 0 auto; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0; margin:0 0 0 auto; padding:2px; box-sizing:border-box; width:min(9rem,100%); min-width:0;
+  align-self:center; border:1px solid #64738e; border-radius:999px; background:#293a59;
+}
+.dora-quote-cards .quote-card-price .quote-card-frequency .quote-card-frequency-tab {
+  display:grid; place-items:center; min-width:44px; min-height:44px; margin:0;
+  padding:0; border:0; border-radius:999px; background:transparent;
+  color:#e8eef8; font-size:.8125rem; line-height:1.1; font-weight:650; white-space:nowrap; text-decoration:none;
+}
+.dora-quote-cards .quote-card-price .quote-card-frequency .quote-card-frequency-tab[aria-pressed=true] {
+  background:white; color:#102344; font-weight:800;
+}
+.dora-quote-cards .quote-card-head .quote-card-icon-actions .quote-card-icon-action {
+  display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; box-shadow:none;
+  border-radius:50%; color:white; background:transparent;
+}
+.dora-quote-cards .quote-card-icon-action svg { width:24px; height:24px; fill:currentColor; }
+.dora-quote-cards .quote-card-head :is(.quote-card-frequency-tab,.quote-card-icon-action):focus-visible {
+  outline:2px solid #c9e866; outline-offset:2px;
+}
+/* One box for every comparison value, independent of column or source. */
+.coverage-result-matrix td.compare-value-cell { text-align:center; vertical-align:middle; }
+.coverage-result-matrix .coverage-cell-badge {
+ display:inline-grid; align-content:center; justify-items:center; vertical-align:middle;
+ box-sizing:border-box; inline-size:4.75rem; min-block-size:2.65rem; padding:.18rem .22rem;
+ border-radius:.5rem; line-height:1.15; text-align:center; font-size:.875rem; font-weight:750;
+ font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:anywhere;
+}
+.coverage-cell-badge[data-tone=success], .coverage-legend-symbol[data-tone=success] { color:#076642; background:#e6f4ec; }
+.coverage-cell-badge[data-tone=danger], .coverage-legend-symbol[data-tone=danger] { color:#b42318; background:#fde8eb; }
+.coverage-cell-badge[data-tone=muted], .coverage-legend-symbol[data-tone=muted] { color:#475467; background:#edf0f4; }
+.coverage-result-matrix .coverage-cell-badge .coverage-badge-qualifier { font-size:.68rem; line-height:1.12; font-weight:650; }
+.coverage-cell-badge[data-symbol=true], .coverage-legend-symbol { font-size:1rem; font-weight:800; }
+.coverage-legend-symbol { display:inline-grid; place-items:center; min-inline-size:1.4em; min-block-size:1.4em; border-radius:.35rem; }
+.quote-card-coverage-scope, .coverage-scope { flex-basis:100%; margin:.2rem 0 0; line-height:1.3; }
+.dora-quote-cards .quote-details-dialog .quote-card-exclusions ul { list-style-position:outside; padding-inline-start:1.15em; margin-block:.35rem .65rem; }
+.dora-quote-cards .quote-details-dialog .quote-card-detail-price { padding-block-start:.65rem; padding-block-end:.65rem; }
+.dora-quote-cards .quote-details-dialog .quote-card-detail-price dd { text-align:end; justify-self:end; margin-inline-start:auto; }
+.quote-card-coverage-legend .quote-card-coverage-scope { grid-column:1/-1; }
+@media (max-width:600px) {
+ .dora-quote-cards .quote-details-dialog { --detail-gutter:12.8px; }
+ .dora-quote-cards .quote-details-dialog .quote-card-dialog-head { padding-inline:var(--detail-gutter); }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-key { padding-inline:0; margin-inline:0; }
+ .dora-quote-cards .quote-details-dialog :is(.quote-card-matrix-toolbar,.quote-card-coverage-legend,.quote-card-scroll-hint,.quote-card-detail-price[data-frequency]) { margin-inline:var(--detail-gutter); padding-inline:0; }
+ .dora-quote-cards .quote-details-dialog .quote-card-exclusions { margin-inline:var(--detail-gutter); padding-inline:0; }
+ .dora-quote-cards .quote-details-dialog .quote-card-detail-price .quote-card-payment-summary { padding-inline:0; }
+}
+/* Existing scroll containers own horizontal travel instead of clipping rem-scaled badges. */
+.coverage-result-matrix[data-offer-count="3"]:has(.coverage-cell-badge) { min-inline-size:23rem; }
+.coverage-result-matrix[data-offer-count="2"]:has(.coverage-cell-badge) { min-inline-size:17rem; }
+/* Results only: shared value edge and one full-size trailing help target. */
+.dora-quote-cards .offer-card .quote-card-coverages {
+ --fact-gutter:4px;
+ & .quote-card-assistance-section {padding:0;border:0;background:transparent;margin-block-start:6px;}
+ & .quote-card-assistance-section h3 {padding:4px var(--fact-gutter);}
+ & :is(.quote-card-assistance,.quote-card-coverage-list) {padding:0;margin:0;}
+ & .quote-card-coverage[data-coverage-key]:nth-child(n) {display:grid;grid-template-columns:minmax(0,1fr) max-content 44px;align-items:center;gap:0 4px;padding:0 var(--fact-gutter);min-height:44px;height:auto;border:0;border-top:1px solid var(--qc-line);}
+ & .quote-card-coverage dt {grid-area:1/1;font-size:1rem;line-height:1.15;padding:0;}
+ & .quote-card-coverage dd {grid-area:1/2;justify-self:end;text-align:right;margin:0;}
+ & .quote-card-coverage .quote-card-value {display:grid;justify-items:end;gap:1px;}
+ & .quote-card-value-main {white-space:nowrap;font-variant-numeric:tabular-nums;}
+ & .quote-card-value-qualifier {font-size:.64rem;}
+ & .quote-card-value-negative {color:#b42318;font-size:.875rem;font-weight:750;white-space:nowrap;}
+ & .quote-card-coverage[data-coverage-key]:nth-child(n) .quote-card-help {grid-column:3;position:absolute;inset:auto 0 auto auto;top:50%;transform:translateY(-50%);width:44px;height:44px;}
+ & .quote-card-coverage[data-coverage-key] .quote-card-help::after {transform:none;}
+}
+.dora-quote-cards .offer-card .quote-card-head .quote-card-price .quote-card-frequency {width:max(134px,8.375rem);padding:0;border:0;box-shadow:inset 0 0 0 1px #64738e;}
+.dora-quote-cards .offer-card .quote-card-price .quote-card-frequency-tab {font-variant-numeric:tabular-nums;}
+@container (max-width:16rem) {
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-coverage[data-coverage-key]:nth-child(n) {grid-template-columns:minmax(0,1fr) 44px;padding-block:.16rem;row-gap:.08rem;}
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-coverage dd {grid-area:2/1;}
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-coverage[data-coverage-key]:nth-child(n) .quote-card-help {grid-column:2;}
+}
+
+/* Spend excess chrome, not the hit areas, on narrow cards. */
+@media(max-width:480px){
+ .dora-quote-cards .offer-card .quote-card-summary .quote-card-head {padding-block:6px;row-gap:2px;}
+ .dora-quote-cards .offer-card .quote-card-summary .quote-card-head .quote-card-identity {min-block-size:44px;}
+ .dora-quote-cards .offer-card .quote-card-summary .quote-card-coverages {padding:0 8px;}
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-assistance-section {margin-top:0;}
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-assistance-section h3 {padding-block:2px;}
+ .dora-quote-cards .offer-card .quote-card-summary .quote-card-details-trigger {margin-block:0;}
+ .dora-quote-cards .offer-card .quote-card-actions {padding-block:0 6px;}
+ .dora-quote-cards .offer-card .quote-card-actions .quote-card-action {height:auto;min-height:44px;padding-block:4px;}
+}
+@container(min-width:17rem) and (max-width:20rem){
+ .dora-quote-cards .offer-card .quote-card-summary .quote-card-coverages {padding-inline:3px;--fact-gutter:0px;}
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-value-negative {font-family:system-ui,sans-serif;}
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-coverage[data-coverage-key]:nth-child(n) {column-gap:2px;}
+}
+
+/* Allow the status words, rather than the main label, to use two lines. */
+@container(min-width:17rem) and (max-width:20rem){
+ .dora-quote-cards .offer-card .quote-card-coverages .quote-card-value-negative {max-inline-size:5rem;white-space:normal;}
+}
+
+@container(max-width:16rem){
+ .dora-quote-cards .offer-card .quote-card-actions {grid-template-columns:minmax(0,1fr);}
+}
+
+.dora-quote-cards .offer-card .quote-card-price-value {font-variant-numeric:tabular-nums;}
+
+/* A fitting headline is text, not a native scroll control. Clip only the invisible sizing twin. */
+.dora-quote-cards .quote-card-price-copy {overflow:visible;}
+.dora-quote-cards .quote-card-price-reserve {max-inline-size:100%;overflow:clip;}
+.dora-quote-cards .quote-card-price-copy[data-scrollable] {overflow-x:auto;overflow-y:hidden;}
+.dora-quote-cards .offer-card .quote-card-coverages .quote-card-value-negative {font-family:inherit;font-weight:900;line-height:1.05;}
+.dora-quote-cards .quote-card-negative-glyph {font:inherit;color:inherit;}
+
+/* Keep the legend's original inline baseline and chip footprint. Only its ink moves. */
+.dora-quote-cards .coverage-legend-symbol { position:relative; }
+.dora-quote-cards .coverage-legend-symbol::before { content:attr(data-glyph); visibility:hidden; }
+.dora-quote-cards .coverage-legend-symbol > .coverage-legend-ink { position:absolute; inset:0; display:grid; place-items:center; line-height:1; }
+.dora-quote-cards .coverage-legend-symbol:not([data-tone=success]) > .coverage-legend-ink { padding-block-end:.06em; }

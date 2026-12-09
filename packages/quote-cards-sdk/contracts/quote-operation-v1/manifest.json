@@ -1,23 +1,16 @@
 {
-  "formatVersion": 1,
-  "originCommit": "26dd0e8500253cf14567533315b7ade3d59b1d30",
+  "formatVersion": 2,
   "schemas": [
     {
       "path": "schemas/common-v1.schema.json",
-      "originPath": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/common-v1.schema.json",
-      "gitBlob": "acdf0f202433337ce469bebb178c08a6122bdf11",
       "sha256": "457810f619af3c67b8a38614b3a316c361768575b4410090b91bbe19b6bd561d"
     },
     {
       "path": "schemas/coverage-v1.schema.json",
-      "originPath": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/coverage-v1.schema.json",
-      "gitBlob": "28a28e6cffeae14f319ef3c7efdfe014ecbaedb0",
       "sha256": "8a1eccc23820e83a05afb7b6c81a5f7a73fe39106d967b83ff4d4de6909f348b"
     },
     {
       "path": "schemas/operation-public-v1.schema.json",
-      "originPath": "packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/operation-public-v1.schema.json",
-      "gitBlob": "ff935c3157020bc5e0b1919b9332de816669126d",
       "sha256": "b9b404db4389ab53544e42d9aa6fac65daf050a5c8fa760bcb8aa13dbb5cfe5a"
     }
   ]

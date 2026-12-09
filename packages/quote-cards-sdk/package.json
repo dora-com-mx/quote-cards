@@ -1,6 +1,6 @@
 {
   "name": "@dora/quote-cards-sdk",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.8",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -20,7 +20,8 @@
     "README.md",
     "API.md",
     "RELEASE.md",
-    "contracts"
+    "contracts",
+    "THIRD_PARTY-NOTICES.md"
   ],
   "sideEffects": [
     "./dist/quote-cards.css"

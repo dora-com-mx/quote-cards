@@ -56,6 +56,7 @@ try {
   assert.deepEqual(await dialog.getByTestId('payment-schedule').locator('dt').allTextContents(),['Primer pago','11 pagos posteriores','Total']);
   await dialog.getByTestId('continue-button').click();
   assert.match(await status.innerText(),/\(mensual\): sin contratación/);
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
   // Use the served kit exports and a second offer so first-card reuse fails.
   await page.evaluate(async()=>{
     const {mountQuoteCards}=await import('../index.js');
@@ -102,7 +103,7 @@ try {
     const visibleRows=async selector=>{
       const rows=modal.locator(selector);const values=[];
       for(const row of await rows.all()){
-        const pair=[];for(const tag of ['dt','dd']){assert.ok(await row.locator(tag).isVisible());pair.push(await row.locator(tag).innerText());}
+        const pair=[];for(const tag of ['dt','dd']){assert.ok(await row.locator(tag).isVisible());pair.push(await row.locator(tag).textContent());}
         values.push(pair.join('\n'));
       }return values;
     };

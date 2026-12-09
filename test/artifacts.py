@@ -245,6 +245,19 @@ class Archives(unittest.TestCase):
                     add('js', b'js', b'const ratio = '+expr+b' '+slash+b' b;', False)
                 add('js', b'js', b'const ratio = a'+update+b' '+slash+b' b; const p = "'+path+b'";', True)
             add('js', b'js', b'const matches = '+slash+b'[a/b]+'+slash+b'i.test(s);', False)
+            for prefix, reject in ((b'', True), (b'assets', False), (url, False)):
+                css = b'background-image: url("'+prefix+esc+b'2f opt/quote/logo.svg");'
+                add('html', b'html', b'<StYlE>.logo { '+css+b' }</sTYLe>', reject)
+                add('html', b'html', b"<i STYLE='"+css.replace(b'"', b'&quot;')+b"'></i>", reject)
+                js = b'load(&quot;'+prefix+esc+b'x2fopt/quote/logo.svg&quot;)'
+                add('html', b'html', b'<button OnClick="'+js+b'">Logo</button>', reject)
+            for gap in (b'', b' ', b'\t'):
+                font = b'font: 1rem'+gap+slash+gap+b'1.5 sans-serif;'
+                add('css', b'css', b'.title { '+font+b' }', False)
+                add('html', b'html', b'<i style="'+font+b'">Text</i>', False)
+            for css in (b'other:1rem'+slash+b'1.5', b'font:1rem '+slash+b'opt',
+                        b'font:1rem '+slash+b' 1.5 serif; background:url('+path+b')'):
+                add('css', b'css', b'.title { '+css+b' }', True)
             for filename, source, data, rejected in cases:
                 with self.subTest(data=source, filename=filename, boundary='source'):
                     (checkout/filename).write_bytes(source)
@@ -287,6 +300,8 @@ class Archives(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'non-public identity: '+target): check_pack(buf.getvalue())
                 else: check_pack(buf.getvalue())
             for member, payload in [('example/index.html', b'<script>const logo="'+value+b'";</script>'),
+                                    ('example/index.html', b"<button onclick=\"load('"+value+b"')\">Logo</button>"),
+                                    ('example/index.html', b'<style>.x {background:url("'+prefix+slash_escape+b'2f opt/logo.svg")}</style>'),
                                     ('contracts/quote-operation-v1/manifest.json', raw)]:
                 files = kit_files(); target = KIT+'/'+member; files[target] = payload
                 with patch('artifacts.kit_files', return_value=files):

@@ -51,12 +51,12 @@ def html_tag(text, start):
         if text[i] in QUOTES[:2]:
             end = text.find(text[i:i+1], i+1)
             if end < 0: return None
-            values.append((i+1, end)); i = end+1
+            values.append((key[0].lower(), i+1, end)); i = end+1
         else:
             begin = i
             while i < len(text) and text[i] not in SPACE + b'''"'=<>`''': i += 1
             if begin == i: return None
-            values.append((begin,i))
+            values.append((key[0].lower(), begin, i))
     return None
 SPACE = b' \t\r\n\v\f\0'
 BREAK = SPACE + b'<>|;&()'
@@ -104,8 +104,9 @@ def words(text, *, shell_escapes=True, shell=False):
             tag = html_tag(text, i)
             if tag:
                 i, values = tag
-                for a, b in values:
-                    yield Word(a, b, unentity(text[a:b]), 'attribute')
+                for key, a, b in values:
+                    context = 'css' if key == b'style' else 'js' if key.startswith(b'on') else 'attribute'
+                    yield Word(a, b, unentity(text[a:b]), context)
                 continue
         # Only the delimited destination is protected, never its following word.
         prefix = 2 if text.startswith(b'](', i) else 1 if c in QUOTES + b'<' else 0
@@ -155,7 +156,7 @@ def semantic(value, name):
 
 
 def prose(text, name, *, shell_escapes=True):
-    if S not in text and b'&' not in text:
+    if S not in text and b'&' not in text and bytes([BS]) not in text:
         return False
     # Decode text nodes separately: references cannot manufacture markup or
     # quote delimiters in an already parsed attribute.
@@ -175,6 +176,9 @@ def prose(text, name, *, shell_escapes=True):
 
 def prose_words(text, name, *, shell_escapes=True, shell=False):
     for w in words(text, shell_escapes=shell_escapes, shell=shell):
+        if w.context in ('css', 'js'):
+            if code(w.decoded, name, css=w.context == 'css'): return True
+            continue
         if w.context == 'attribute':
             value = w.decoded
             if HTTP.match(value) and not any(c in SPACE for c in value): continue
@@ -225,6 +229,10 @@ def regex_end(text, i):
 
 IDENT = re.compile(rb'[\w$]+')
 GRID = re.compile(rb'\bgrid-(?:column|row|area):\s*-?\d+(?:\s*\x2f\s*-?\d+)+')
+# Match only a font declaration prefix, ending before the family operand.
+FONT = re.compile(rb'font\s*:\s*(?:(?:normal|italic|oblique|small-caps|bold(?:er)?|lighter|[1-9]00)\s+)*'
+                  rb'(?:\d*\.?\d+(?:[a-z]+|%)|medium|small|large)\s*\x2f\s*'
+                  rb'(?:normal|\d*\.?\d+(?:[a-z]+|%)?)(?=\s)', re.I)
 FORMULA = re.compile(rb'\btotal \x2f \(subsequent_payments \+ 1\)')
 
 
@@ -337,6 +345,12 @@ def code(text, name, css=False):
             if not separator and not (literal == b' '+S+b' ' and left.endswith(b'.join(')) and semantic(literal, name): return True
             operand = False; i = end+1; continue
         if css:
+            font = FONT.match(text, i)
+            if font:
+                before = i
+                while before and text[before-1] in SPACE: before -= 1
+                if not before or text[before-1] in b'{;':
+                    i = font.end(); continue
             grid = GRID.match(text, i)
             if grid:
                 i = grid.end(); continue
@@ -347,8 +361,6 @@ def code(text, name, css=False):
             # Postfix updates complete the operand; prefix updates still need one.
             i += 2; continue
         if c == 47:
-            if css and i and text[i-1:i].isalnum() and text[i+1:i+2].isdigit():
-                i += 1; continue  # compact font size and line height
             if css or operand:
                 end = None if css else regex_end(text, i)
                 if end is None: return True
@@ -415,15 +427,16 @@ def html_source(text, name):
             i += 1; continue
         opening = TAG_NAME.match(text, i+1)
         i = tag[0]
-        if not opening or opening[0].lower() != b'script': continue
+        if not opening or opening[0].lower() not in RAW_CLOSE: continue
+        language = opening[0].lower()
         if prose(text[start:i], name): return True
-        close = SCRIPT_CLOSE.search(text, i)
-        if code(text[i:close.start() if close else len(text)], name): return True
+        close = RAW_CLOSE[language].search(text, i)
+        if code(text[i:close.start() if close else len(text)], name, css=language == b'style'): return True
         start = i = close.end() if close else len(text)
     return prose(text[start:], name)
 
 
-SCRIPT_CLOSE = re.compile(b'<' + S + rb'script\s*>', re.I)
+RAW_CLOSE = {tag: re.compile(b'<' + S + tag + rb'\s*>', re.I) for tag in (b'script', b'style')}
 
 
 def fenced(text, name, lang):

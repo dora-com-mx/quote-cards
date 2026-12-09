@@ -1,5 +1,6 @@
 """Bounded lexical policy for public source paths and unpacked archive members."""
 import ast
+import html
 import io
 import os
 import re
@@ -92,7 +93,7 @@ def url_end(text, start, closer=None):
     return i if closer is None and i > scheme.end() else None
 
 
-def words(text):
+def words(text, *, shell_escapes=True, shell=False):
     """Decode escapes while retaining boundaries for shell controls and assignments."""
     i = 0
     while i < len(text):
@@ -103,13 +104,17 @@ def words(text):
             if tag:
                 i, values = tag
                 for a, b in values:
-                    yield Word(a, b, text[a:b], 'attribute')
+                    yield Word(a, b, unentity(text[a:b]), 'attribute')
                 continue
         # Only the delimited destination is protected, never its following word.
         prefix = 2 if text.startswith(b'](', i) else 1 if c in QUOTES + b'<' else 0
         closer = (41 if prefix == 2 else 62 if c == 60 else c) if prefix else None
         end = url_end(text, i+prefix, closer)
-        if end:
+        # Quotation does not end a shell word. Consume any adjacent suffix
+        # before deciding whether this is one URL or two operands.
+        join_url = (end is not None and end < len(text) and (
+            c in QUOTES[:2] and text[end] not in BREAK or not prefix and text[end] in QUOTES[:2]))
+        if end and not join_url:
             yield Word(start, end, text[start:end], 'url')
             i = end
             continue
@@ -117,34 +122,68 @@ def words(text):
             i += 1
             continue
         data = bytearray()
+        if join_url:
+            data.extend(text[i+prefix:end-prefix]); i = end
         quote = None
         while i < len(text):
             c = text[i]
-            if not quote and (c in BREAK + b'=:[,`' or (i > start and text.startswith(b'](', i))):
+            if not quote and (c in BREAK or (not join_url and c in b'=:[,`') or (i > start and text.startswith(b'](', i))):
                 break
             if c == quote:
                 quote = None; i += 1; continue
+            if not shell and not quote and c == 39 and i > start and text[i-1:i].isalnum() and (
+                    text[i+1:i+2].isalnum() or text[i+1:i+2] in SPACE):
+                data.append(c); i += 1; continue
             if not quote and c in QUOTES[:2]:
                 quote = c; i += 1; continue
-            if c == BS and i+1 < len(text) and (not quote or quote == 34 and text[i+1] in b'"$`\x5c\n'):
+            if shell_escapes and c == BS and i+1 < len(text) and (not quote or quote == 34 and text[i+1] in b'"$`\x5c\n'):
                 i += 1
             data.append(text[i]); i += 1
         yield Word(start, i, bytes(data), 'quoted' if text[start] in QUOTES else 'word')
 
 
-def prose(text, name):
-    if S not in text:
+def unentity(value):
+    return html.unescape(value.decode('utf8', 'surrogateescape')).encode('utf8', 'surrogateescape')
+
+
+def semantic(value, name):
+    if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
+    if HTTP.match(value) and not any(c in SPACE for c in value): return False
+    if value.startswith(S): return value not in ROUTES.get(name, ())
+    return prose_words(value, name, shell_escapes=False)
+
+
+def prose(text, name, *, shell_escapes=True):
+    if S not in text and b'&' not in text:
         return False
-    for w in words(text):
+    # Decode text nodes separately: references cannot manufacture markup or
+    # quote delimiters in an already parsed attribute.
+    if b'&' in text:
+        i = 0; start = 0
+        while (i := text.find(b'<', i)) >= 0:
+            tag = html_tag(text, i)
+            if not tag:
+                i += 1; continue
+            node = text[start:i]; decoded = unentity(node)
+            if decoded != node and prose_words(decoded, name): return True
+            i = start = tag[0]
+        node = text[start:]; decoded = unentity(node)
+        if decoded != node and prose_words(decoded, name): return True
+    return prose_words(text, name, shell_escapes=shell_escapes)
+
+
+def prose_words(text, name, *, shell_escapes=True, shell=False):
+    for w in words(text, shell_escapes=shell_escapes, shell=shell):
         if w.context == 'attribute':
             value = w.decoded
             if HTTP.match(value) and not any(c in SPACE for c in value): continue
-            if prose(value, name): return True
+            if semantic(value, name): return True
+            continue
         if w.context == 'quoted' and any(c in SPACE for c in w.decoded):
             # Look inside a quoted command/example as well as at the operand.
             # Command substitution contributes a relative prefix to its suffix.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
-            if prose(inside, name): return True
+            if prose_words(inside, name, shell_escapes=shell_escapes): return True
         if w.context == 'url' or not w.decoded.startswith(S):
             continue
         if w.decoded in ROUTES.get(name, ()):
@@ -188,6 +227,74 @@ GRID = re.compile(rb'\bgrid-(?:column|row|area):\s*-?\d+(?:\s*\x2f\s*-?\d+)+')
 FORMULA = re.compile(rb'\btotal \x2f \(subsequent_payments \+ 1\)')
 
 
+JS_ESCAPE = re.compile(re.escape(bytes([BS])) + rb'(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|u\{([0-9a-fA-F]+)\}|(\r\n|[\s\S]))')
+CSS_ESCAPE = re.compile(re.escape(bytes([BS])) + rb'(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|(\r\n|[\s\S]))')
+CSS_URL = re.compile(rb'url\(', re.I)
+
+
+def decode_literal(raw, css=False):
+    def escape(m):
+        *hexes, char = m.groups()
+        for h in hexes:
+            if h is not None:
+                if len(h.lstrip(b'0')) > 6: raise ValueError('invalid code point')
+                point = int(h, 16)
+                if css and (point == 0 or 0xd800 <= point <= 0xdfff or point > 0x10ffff): point = 0xfffd
+                return chr(point).encode('utf8', 'surrogatepass')
+        if char in (b'\n', b'\r', b'\r\n'): return b''
+        if css: return char
+        if char in (b'x', b'u') or char in b'123456789': raise ValueError('invalid escape')
+        return {b'n':b'\n', b't':b'\t', b'r':b'\r', b'b':b'\b', b'v':b'\v', b'f':b'\f', b'0':b'\0'}.get(char, char)
+    return (CSS_ESCAPE if css else JS_ESCAPE).sub(escape, raw)
+
+
+def css_url(text, i):
+    while i < len(text) and text[i] in SPACE: i += 1
+    if text[i:i+1] in (b'"', b"'"):
+        end = quoted_end(text, i); raw = text[i+1:end]; i = end+1
+    else:
+        start = i
+        while i < len(text) and text[i] not in SPACE + b')':
+            if text[i] in (40, 34, 39): raise ValueError('invalid URL argument')
+            esc = CSS_ESCAPE.match(text, i)
+            i = esc.end() if esc else i+1
+        raw = text[start:i]
+    while i < len(text) and text[i] in SPACE: i += 1
+    if text[i:i+1] != b')': raise ValueError('unterminated URL argument')
+    return decode_literal(raw, True), i+1
+
+
+def template_parts(text, start):
+    """Split static chunks from balanced expressions without evaluating code."""
+    i = chunk = start + 1
+    while i < len(text):
+        if text[i] == BS: i += 2; continue
+        if text[i] == 96:
+            yield False, text[chunk:i], i+1
+            return
+        if not text.startswith(b'${', i): i += 1; continue
+        yield False, text[chunk:i], i
+        expr = i = i+2; depth = 1
+        while i < len(text) and depth:
+            if text[i] in QUOTES[:2]: i = quoted_end(text, i)+1; continue
+            if text[i] == 96:
+                for _, _, i in template_parts(text, i): pass
+                continue
+            if text.startswith(S+b'*', i):
+                i = text.find(b'*'+S, i+2)
+                if i < 0: raise ValueError('unterminated comment')
+                i += 2; continue
+            if text.startswith(S*2, i):
+                i = text.find(b'\n', i+2)
+                if i < 0: raise ValueError('unterminated expression')
+                continue
+            depth += (text[i] == 123) - (text[i] == 125); i += 1
+        if depth: raise ValueError('unterminated expression')
+        yield True, text[expr:i-1], i
+        chunk = i
+    raise ValueError('unterminated template')
+
+
 def code(text, name, css=False):
     i = 0
     operand = True
@@ -201,20 +308,32 @@ def code(text, name, css=False):
             if end < 0: end = len(text)
             if prose(FORMULA.sub(b'x', text[i+2:end]), name): return True
             i = end + (2 if block else 1); continue
-        if c in QUOTES:
+        if css and CSS_URL.match(text, i):
+            try: value, i = css_url(text, i+4)
+            except ValueError: return True
+            scheme = re.match(rb'[a-z][a-z0-9+.-]*:', value, re.I)
+            if scheme and not (HTTP.match(value) or value.lower().startswith(b'data:')): return True
+            if semantic(value, name): return True
+            continue
+        if c == 96 and not css:
+            prefix = b''
+            try:
+                for expression, raw, i in template_parts(text, i):
+                    if expression:
+                        if code(raw, name): return True
+                        prefix = b'x'
+                    elif semantic(prefix+decode_literal(raw), name): return True
+            except (ValueError, RecursionError): return True
+            operand = False; continue
+        if c in QUOTES[:2]:
             end = quoted_end(text, i)
+            if end >= len(text): return True
             literal = text[i+1:end]
+            try: literal = decode_literal(literal, css)
+            except ValueError: return True
             left = text[max(0,i-24):i].rstrip(); right = text[end+1:end+24].lstrip()
             separator = literal == S and (left.endswith((b'.split(', b'.startsWith(', b'+', b".replaceAll('~1',")) or right.startswith((b'+', b'.repeat(')))
-            if c == 96:
-                # Template expressions are code; the surrounding chunks are strings.
-                continuation = False
-                for part in re.split(rb'(\$\{[^{}]*\})', literal):
-                    if part.startswith(b'${') and part.endswith(b'}'):
-                        if code(part[2:-1], name): return True
-                        continuation = True
-                    elif prose((b'x' if continuation else b'') + part, name): return True
-            elif not separator and not (literal == b' '+S+b' ' and left.endswith(b'.join(')) and prose(literal, name): return True
+            if not separator and not (literal == b' '+S+b' ' and left.endswith(b'.join(')) and semantic(literal, name): return True
             operand = False; i = end+1; continue
         if css:
             grid = GRID.match(text, i)
@@ -239,18 +358,33 @@ def code(text, name, css=False):
 
 def python_source(text, name):
     try:
-        ast.parse(text.decode())  # malformed source gets no code-only exemptions
-        tokens = tokenize.generate_tokens(io.StringIO(text.decode()).readline)
-        for t in tokens:
+        source = text.decode(); tree = ast.parse(source)
+        lines = text.splitlines()
+        for t in tokenize.generate_tokens(io.StringIO(source).readline):
             if t.type == tokenize.COMMENT and prose(t.string.encode(), name): return True
-            if t.type != tokenize.STRING: continue
-            raw = t.string.encode(); m = re.match(rb'''[rRbBuUfF]*("""|''' + b"'''" + rb'''|"|')''', raw)
-            literal = raw[m.end():-len(m[1])]
-            left = t.line[:t.start[1]].rstrip(); right = t.line[t.end[1]:].lstrip()
-            if literal == S and (left.endswith(('.split(', '+')) or right.startswith(('+', 'not in'))): continue
+        def visit(node, prefix=b''):
+            if isinstance(node, ast.JoinedStr):
+                continuation = b''
+                for part in node.values:
+                    if visit(part, continuation): return True
+                    continuation = b'x'
+                return False
+            if not isinstance(node, ast.Constant):
+                return any(visit(child) for child in ast.iter_child_nodes(node))
+            if not isinstance(node.value, (str, bytes)): return False
+            literal = prefix + (node.value.encode('utf8', 'surrogatepass') if isinstance(node.value, str) else node.value)
+            left = lines[node.lineno-1][:node.col_offset].rstrip()
+            right = lines[node.end_lineno-1][node.end_col_offset:].lstrip()
+            if literal == S and (left.endswith((b'.split(', b'+')) or right.startswith((b'+', b'not in'))): return False
             if literal.startswith(b'#!'+S+b'bin/sh') and name == 'test/artifacts.py': literal = literal[9:]
-            if document(literal, name): return True
-        return False
+            if not any(marker in literal for marker in (S, bytes([BS]), b'&')): return False
+            if WINDOWS.search(literal) or b'file:'+S*2 in literal.lower(): return True
+            if literal.startswith(S): return literal not in ROUTES.get(name, ())
+            if not any(c in SPACE for c in literal): return semantic(literal, name)
+            # String contents may be a fenced example. Preserve backslashes
+            # for the embedded language, but do not shell-decode prose.
+            return document(literal, name, shell_escapes=False)
+        return visit(tree)
     except (UnicodeError, tokenize.TokenError, SyntaxError):
         return prose(text, name)
 
@@ -259,13 +393,15 @@ def fenced(text, name, lang):
     if lang in (b'js', b'javascript', b'ts'): return code(text, name)
     if lang in (b'py', b'python'): return python_source(text, name)
     if lang == b'css': return code(text, name, css=True)
+    if lang in (b'sh', b'shell', b'bash'):
+        return any(prose_words(line, name, shell=True) for line in text.splitlines())
     for line in text.splitlines():
         if lang == b'html' and line.lstrip().startswith(S*2+b' '): line = line.lstrip()[2:]
         if prose(line, name): return True
     return False
 
 
-def document(text, name):
+def document(text, name, *, shell_escapes=True):
     fence = None
     block = []
     for line in text.splitlines():
@@ -284,14 +420,14 @@ def document(text, name):
             if python_source(body, name): return True
         elif body.startswith((b'grid-column:', b'grid-row:', b'grid-area:')) or re.match(rb'[.#][\w-]+\s*\{', body):
             if code(body, name, css=True): return True
-        elif prose(FORMULA.sub(b'x', body), name): return True
+        elif prose(FORMULA.sub(b'x', body), name, shell_escapes=shell_escapes): return True
     return fence is not None and fenced(b'\n'.join(block), name, fence)
 
 
 @lru_cache(maxsize=128)
 def local_path(value, name):
     if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
-    if S not in value: return False
+    if not any(marker in value for marker in (S, bytes([BS]), b'&')): return False
     if name.endswith('.py'): return python_source(value, name)
     if name.endswith(('.js','.mjs','.ts','.css')): return code(value, name, name.endswith('.css'))
     if name == '.gitignore':

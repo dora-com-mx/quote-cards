@@ -186,6 +186,54 @@ class Archives(unittest.TestCase):
             add('css', b'css', b'a {background: url("'+path+b'")}', True)
             add('js', b'js', b'const n = 1; '+slash*2+b' copy '+path, True)
             add('py', b'python', b'x = 1  # copy '+path, True)
+            # Exercise semantic values rather than their source spellings.
+            for prose_prefix in (b"Don't copy ", b"The operator's file is ", b"The operators' files include ",
+                                 b"The operator"+esc+b"'s file is "):
+                for target, reject in ((path, True), (b'relative/guide', False)):
+                    add('md', b'', prose_prefix+target+b'.', reject)
+            for quoted in (b"'", b'"'):
+                base = b'cat '+quoted+url+quoted
+                for suffix in (slash+b'relative', quoted+slash+b'nested'+quoted, esc+slash+b'tail'):
+                    add('md', b'', base+suffix, False)
+                add('md', b'', b'cat '+url+quoted+slash+b'nested'+quoted, False)
+                for op in (b';', b'|', b'&&', b'>'):
+                    add('md', b'', base+op+path, True)
+                add('md', b'', b'cat '+quoted+path+quoted+b'suffix', True)
+            for seq in (esc+b'x2f', esc+b'x2F', esc+b'u002f', esc+b'u{2F}', esc+slash):
+                for quote in (b'"', b"'", b'`'):
+                    for prefix, reject in ((b'', True), (b'docs', False)):
+                        add('js', b'js', b'const p = '+quote+prefix+seq+'résumé'.encode()+quote+b';', reject)
+            for quote in (b'"', b"'", b'`'):
+                add('js', b'js', b'const u = '+quote+url+b'(b)'+slash+b'c?next='+slash+b'report'+quote+b';', False)
+            for entity in (b'&#47;', b'&#x2f;', b'&#X2F;', b'&sol;'):
+                for prefix, reject in ((b'', True), (b'guides', False), (url, False)):
+                    data = prefix+entity+b'reports'
+                    add('html', b'', b'<a href="'+data+b'">go</a>', reject)
+                    add('html', b'', b'<p>'+data+b'</p>', reject)
+            for quote in (b'', b'"', b"'"):
+                for value, reject in ((b'assets/logo.svg', False), (url+slash+b'logo.svg', False),
+                        (b'data:image/png;base64,QQ==', False), (path, True),
+                        (esc+b'2f reports', True), (b'assets'+esc+b'2f logo', False),
+                        (b'file:'+slash*3+b'local', True)):
+                    add('css', b'css', b'.x {background:URL( '+quote+value+quote+b' )}', reject)
+            for prefix in (b'', b'b', b'f', b'r', b'rb', b'rf'):
+                for quote in (b'"', b"\x27\x27\x27"):
+                    for value, reject in ((esc+slash+b'relative', False), (path, True),
+                            (esc+b'x2freports', b'r' not in prefix), (b'D:'+slash+b'work', True)):
+                        add('py', b'python', b'p = '+prefix+quote+value+quote, reject)
+            add('py', b'python', b'p = r"'+esc*2+b'server'+esc+b'share"', True)
+            add('py', b'python', b'p = f"{user}'+slash+b'guide"', False)
+            add('py', b'python', b'p = f"'+esc+b'x2f{user}"', True)
+            add('md', b'', b'cat "'+url+b'"?next='+slash+b'reports', False)
+            add('md', b'', b"```sh\ncat pre'word "+path+b"'\n```", False)
+            for broken in (esc+b'xZ0', esc+b'u{110000}', esc+b'u12'):
+                add('js', b'js', b'const p = "'+broken+b'";', True)
+            add('js', b'js', b'const p = `ok${pick({p:"'+esc+b'x2freport"})}`;', True)
+            add('js', b'js', b'const p = `${name}'+slash+b'file`;', False)
+            add('css', b'css', b'.x {background:url(assets'+slash+b'logo.svg);mask:url('+path+b')}', True)
+            add('css', b'css', b'.x {background:url(ftp:'+slash*2+b'example.org/logo.svg)}', True)
+            add('py', b'python', b'p = r"'+esc+slash+b'relative document"', False)
+            add('py', b'python', b'p = "" "'+esc+b'x2freports"', True)
             for filename, source, data, rejected in cases:
                 with self.subTest(data=source, filename=filename, boundary='source'):
                     (checkout/filename).write_bytes(source)

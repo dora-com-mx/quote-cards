@@ -75,8 +75,34 @@ class Archives(unittest.TestCase):
         for token in (b'/ho'+b'me/operator/file', b'AK'+b'IA'+b'X'*16, b'dora'+b'.com.mx'):
             with self.assertRaisesRegex(ValueError, 'non-public identity'):
                 check_identity('example',token)
+        for token in (b'ExPlo' + b're2', b'Host-' + b'App', b'/' + b'srv/quote-review/inputs/sdk',
+                      b'/' + b'private/work/input', b'C:' + br'\work\sdk', b'D:' + b'/' + b'work/sdk',
+                      bytes([92,92]) + br'server\share\sdk'):
+            with self.subTest(token=token), self.assertRaisesRegex(ValueError, 'non-public identity'):
+                check_identity('public.txt', token)
+        for token in (b'/docs/integration/sdk', b'https://example.org/a/b', b'relative/a/b'):
+            check_identity('public.txt', token)
         check_pack(self.pack)
         check_zip(self.kit)
+
+    def test_undeclared_source_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)
+            for name in inventory('repo'):
+                dest = checkout/name; dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(repo_bytes(ROOT/name))
+            manifest = checkout/'audit/extraction.json'
+            original = manifest.read_bytes()
+            for row in json.loads(original)['files']:
+                source = checkout/row['path']; before = source.read_bytes()
+                source.write_bytes(before+b'\n')
+                forged = json.loads(original)
+                next(r for r in forged['files'] if r['path']==row['path'])['sha256'] = sha256(source.read_bytes()).hexdigest()
+                manifest.write_text(json.dumps(forged))
+                result = subprocess.run(['node','scripts/verify-source.mjs'],cwd=checkout,capture_output=True,text=True)
+                self.assertNotEqual(result.returncode,0); self.assertIn('AssertionError',result.stderr)
+                self.assertIn(row['path'],result.stderr)
+                source.write_bytes(before); manifest.write_bytes(original)
 
     def test_consumers(self):
         exercise(self.pack,self.kit)

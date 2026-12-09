@@ -30,7 +30,7 @@ const expected=[
   [
     "packages/quote-cards-sdk/src/index.js",
     "769596acc71862503afcad5aed5dd4c714ca32f65acbeccca7647484ecee587d",
-    "VERSION literal only"
+    "VERSION literal and one comment normalization"
   ],
   [
     "packages/quote-cards-sdk/src/styles.css",
@@ -40,18 +40,32 @@ const expected=[
   [
     "packages/quote-cards-sdk/index.d.ts",
     "7482a29e0e2f0d099ad2e53af2720cfcd689aa0021dea43cc3e69bf92f451e66",
-    "VERSION literal only"
+    "VERSION literal and one comment normalization"
   ]
 ];
 assert.deepEqual(extraction.files.map(r=>[r.path,r.originSha256,r.change]),expected);
+const comments={
+  "packages/quote-cards-sdk/src/index.js": [
+    "// Shared by coverage comparison matrices.",
+    "// Shared by SDK matrices and both Explore" + "2 host matrix renderers."
+  ],
+  "packages/quote-cards-sdk/index.d.ts": [
+    "/** Legacy configuration accepted; comparisons use the confirmed-only policy. */",
+    "/** Legacy configuration accepted; Explore" + "2 uses the confirmed-only comparison policy. */"
+  ]
+};
 for(const row of extraction.files){
   const bytes=readFileSync(row.path);assert.equal(hash(bytes),row.sha256,row.path);
   let original=bytes;
-  if(row.change==='VERSION literal only'){
+  if(row.change==='VERSION literal and one comment normalization'){
     const decl=row.path.endsWith('.ts')?'export declare const VERSION: ':'export const VERSION = ';
     const literal=decl+"'"+root.version+"';";
     assert.ok(bytes.toString().startsWith(literal+'\n'));
     original=Buffer.concat([Buffer.from(decl+"'"+extraction.sourceLineage+"';"),bytes.subarray(literal.length)]);
+    const [current,prior]=comments[row.path];
+    const parts=original.toString('utf8').split(current);
+    assert.equal(parts.length,2,row.path);
+    original=Buffer.from(parts.join(prior));
   }
   assert.equal(hash(original),row.originSha256,row.path);
 }

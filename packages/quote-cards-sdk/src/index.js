@@ -479,7 +479,7 @@ function allCoverageDefinitions(offers) {
   }
   return map;
 }
-// Shared by SDK matrices and both Explore2 host matrix renderers.
+// Shared by coverage comparison matrices.
 export function createCoverageBadge(status, value, qualifier, label, symbol = false) {
   const p = resolveCoveragePresentation(status);
   const badge = element('span', 'coverage-cell-badge');

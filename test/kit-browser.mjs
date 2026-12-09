@@ -56,6 +56,60 @@ try {
   assert.deepEqual(await dialog.getByTestId('payment-schedule').locator('dt').allTextContents(),['Primer pago','11 pagos posteriores','Total']);
   await dialog.getByTestId('continue-button').click();
   assert.match(await status.innerText(),/\(mensual\): sin contratación/);
+  // Use the served kit exports and a second offer so first-card reuse fails.
+  await page.evaluate(async()=>{
+    const {mountQuoteCards}=await import('../index.js');
+    const root=document.body.appendChild(document.createElement('section'));root.id='actions';
+    const offers=['first','chosen'].map(id=>({id,carrier:'Local',product:id,annual_quote:{total:42}}));
+    window.actionEvents=[];
+    function record(kind, offer, source){
+      const dialog=root.querySelector('dialog');
+      window.actionEvents.push([kind,offer?.id,source,!!dialog,!!dialog?.open]);
+    }
+    window.actionHandle=mountQuoteCards(root,{offers,onShare:({offer})=>record('share',offer,null),
+      onDetails:({offer,source})=>record('details',offer,source),onDialogOpen:({kind})=>record('open',null,kind)});
+  });
+  const chosen=card('chosen');
+  await chosen.getByTestId('share-offer').click();
+  assert.deepEqual(await page.evaluate(()=>window.actionEvents.splice(0)),[['share','chosen',null,false,false]]);
+  for(const [source,target] of [['explicit',chosen.getByTestId('quote-details-trigger')],['primary',chosen.getByTestId('issue-button')],['surface',chosen],['host',null]]){
+    if(target){ await target.focus(); await page.keyboard.press('Enter'); }
+    else assert.equal(await page.evaluate(()=>window.actionHandle.openDetails('chosen')),true);
+    const opened=page.locator('#actions').getByRole('dialog',{name:/Local.*chosen/});
+    assert.ok(await opened.isVisible());
+    assert.deepEqual(await page.evaluate(()=>window.actionEvents.splice(0)),[
+      ['details','chosen',source,true,false],['open',undefined,'details',true,false]]);
+    await page.keyboard.press('Escape');await opened.waitFor({state:'detached'});
+    if(target) assert.ok(await target.evaluate(el=>el===document.activeElement));
+  }
+  await page.evaluate(()=>window.actionHandle.destroy());
+
+  for(const frequency of ['annual','monthly']) for(const mode of ['empty','omitted','supplied']){
+    await page.evaluate(async({frequency,mode})=>{
+      const {mountQuoteCards}=await import('../index.js');
+      const quote={total:42,first_payment:15,subsequent_payment:9,subsequent_payments:3};
+      if(mode!=='omitted')quote.payments=mode==='empty'?[]:[{label:'Plan',amount:42}];
+      const breakdown={net:12};if(mode!=='omitted')breakdown.total=mode==='empty'?42:48;
+      window.paymentHandle=mountQuoteCards(document.querySelector('#actions'),{defaultFrequency:frequency,
+        offers:[{id:'payment',carrier:'Local',product:'Plan',[frequency+'_quote']:quote,premium_breakdown:{[frequency]:breakdown}}]});
+    },{frequency,mode});
+    const payment=card('payment'), total='Total\n$42.00';
+    const generated=mode==='omitted'&&frequency==='monthly';
+    const labels=generated?['Primer pago','3 pagos posteriores','Total']:mode==='supplied'?['Plan']:[];
+    assert.deepEqual(await payment.locator('.quote-card-payment-row dt').allTextContents(),labels);
+    await payment.getByTestId('quote-details-trigger').click();
+    const modal=page.locator('#actions').getByRole('dialog');
+    const visibleRows=async selector=>{
+      const rows=modal.locator(selector);const values=[];
+      for(const row of await rows.all()){
+        const pair=[];for(const tag of ['dt','dd']){assert.ok(await row.locator(tag).isVisible());pair.push(await row.locator(tag).innerText());}
+        values.push(pair.join('\n'));
+      }return values;
+    };
+    assert.deepEqual(await visibleRows('.quote-card-detail-payment-schedule > div'),generated?['Primer pago\n$15.00','3 pagos posteriores\n$9.00',total]:mode==='supplied'?['Plan\n$42.00',total]:[total]);
+    assert.deepEqual(await visibleRows('.quote-card-premium-breakdown > div'),mode==='supplied'?['Prima neta\n$12.00','Total del desglose\n$48.00']:['Prima neta\n$12.00']);
+    await page.evaluate(()=>window.paymentHandle.destroy());
+  }
   const result=await page.evaluate(async()=>{
     const {mountQuoteCards}=await import('../index.js');
     const root=document.body.appendChild(document.createElement('section'));

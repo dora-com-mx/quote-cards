@@ -5,9 +5,9 @@
   "files": [
     {
       "path": "packages/quote-cards-sdk/src/index.js",
-      "change": "VERSION literal only",
+      "change": "VERSION literal and one comment normalization",
       "originSha256": "769596acc71862503afcad5aed5dd4c714ca32f65acbeccca7647484ecee587d",
-      "sha256": "107200101adc1d0a4b8eefd5d8dc0a5a1f93b745fc1d0059d7932ce8d874a3d8"
+      "sha256": "1c1a2bfd7bf492c7471d41de2fd5e842c6e5d943705a947418396a1b38cec56b"
     },
     {
       "path": "packages/quote-cards-sdk/src/styles.css",
@@ -17,9 +17,9 @@
     },
     {
       "path": "packages/quote-cards-sdk/index.d.ts",
-      "change": "VERSION literal only",
+      "change": "VERSION literal and one comment normalization",
       "originSha256": "7482a29e0e2f0d099ad2e53af2720cfcd689aa0021dea43cc3e69bf92f451e66",
-      "sha256": "b2b21504e08292d2f66ab3308f9c605b14066be45699aede3e38f0cad7d5fd82"
+      "sha256": "70efe1ce6146503d51ae73f183b92cb8b5c1ab4c99049cc5481b8d32d82af373"
     }
   ]
 }

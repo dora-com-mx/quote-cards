@@ -7,7 +7,7 @@ export type PaymentFrequency = 'annual' | 'monthly';
 export type QuoteCardsTheme = 'default' | 'high-contrast';
 
 export interface CoveragePresentation {
-  /** Legacy configuration accepted; Explore2 uses the confirmed-only comparison policy. */
+  /** Legacy configuration accepted; comparisons use the confirmed-only policy. */
   unknownIndicator?: 'cross' | 'question';
 }
 /** Display only: unknown never becomes carrier-confirmed exclusion. */

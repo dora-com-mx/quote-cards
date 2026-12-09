@@ -100,6 +100,25 @@ class Archives(unittest.TestCase):
                   (b'printf hello >relative.txt; cat <docs/input', False),
                   (b'curl https://example.org/a/b >output', False)]
         root = b'/' + b'release-notes.txt'
+        slash = bytes([47])
+        url = b'https://example.org/a'
+        for op in (b';', b'|', b'&', b'&&', b'||', b'>', b'>>', b'<', b'<<'):
+            for path in (root, slash + b'usr/bin/tool', slash):
+                probes.append((url + op + path, True))
+            probes.append((url + op + b'relative/tool', False))
+        for op in (b';', b'|'):
+            probes.append((b'"' + url + b'"' + op + b"'" + root + b"'", True))
+        probes.extend((data, True) for data in (
+            b'find ' + slash + b' -type f', b'(' + slash + b')', b'`' + slash + b'`'))
+        for operand in (slash, b"'" + slash + b"'", b'"' + slash + b'"'):
+            for prefix in (b'', b'cd ', b'root=', b'printf data >'):
+                probes.append((prefix + operand, True))
+        probes.extend((data, False) for data in (
+            url + b'%3Bpart%7Ctail?q=a%26b&n=2#result',
+            b'"' + url + b';param?q=a&next=' + slash + b'docs#top"',
+            b'https://example.org' + slash, b'const half = total / count;',
+            b'grid-column: 1 / -1;', b'.x{/* comment */}', b'const re = /[ab]+/i;',
+            b'<main>text</main>', b'cat input 2>&1'))
         for prefix in (b'printf hello >', b'printf hello > ', b'printf hello >>', b'cat <',
                        b'printf hello 2>|', b'cat <<', b'cat input|', b'true;', b'true&&', b'(', b'out='):
             probes.append((prefix + root + b'\n', True))
@@ -110,6 +129,12 @@ class Archives(unittest.TestCase):
             checkout = Path(tmp)
             for path in ('scripts/artifacts.py', 'scripts/public_identity.py', 'package.json'):
                 dest=checkout/path; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(repo_bytes(ROOT/path))
+            # Origin-relative routes are allowed only at their declared source.
+            route = 'test/browser.test.mjs'
+            (checkout/route).parent.mkdir()
+            (checkout/route).write_bytes(b"fetch('" + slash + b"probe')")
+            subprocess.run([sys.executable,'-B','scripts/public_identity.py',route],cwd=checkout,check=True)
+            probes.append(((checkout/route).read_bytes(), True))
             for data, rejected in probes:
                 with self.subTest(data=data, boundary='source'):
                     (checkout/'guide.md').write_bytes(data)

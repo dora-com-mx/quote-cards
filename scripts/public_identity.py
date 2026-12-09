@@ -10,7 +10,7 @@ RETIRED = b'at' + b'las'
 
 # Match complete rooted tokens, not the slash inside a relative filename.
 # Template suffixes and URL authorities have a separate, non-local base.
-POSIX = re.compile(rb'(?<![\w./}~+@$&#^\x80-\xff-])/(?:[\w.~%+@$&#^\x80-\xff-]+/)+[\w.~%+@$&#^\x80-\xff-]*')
+POSIX = re.compile(rb'(?<![\w./}~+@$#^\x80-\xff-])/(?:[\w.~%+@$&#^\x80-\xff-]+/)+[\w.~%+@$&#^\x80-\xff-]*')
 # A terminal path component needs no second slash. Bound the token to avoid
 # treating arithmetic and relative path components as roots. Shell operators
 # can introduce a new word without intervening whitespace.
@@ -24,13 +24,25 @@ ROUTES = {
     'test/artifacts.py': {b'/' + b'docs/integration/sdk'},
 }
 WINDOWS = re.compile(rb'(?i)(?:\b[a-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+)')
-WEB = re.compile(rb'https?://[^\s<>\x22\x27`]+', re.I)
+# A quoted URL can contain literal punctuation; an unquoted shell word
+# ends at a control operator. Keep those operators visible to path checks.
+WEB = re.compile(rb"""(["'])https?://[^\s<>"'`]+\1|https?://[^\s<>"'`;|&()]+""", re.I)
+# Require a complete shell word. Infix division (including grid tracks) and
+# language string literals used to construct paths are not shell operands.
+ROOT_WORD = rb"""(?:\x2f|"\x2f"|'\x2f'|`\x2f`)"""
+LONE_ROOT = re.compile(
+    rb'(?:^|(?<=[\s=<>|;&]))' + ROOT_WORD + rb'(?=[ \t]*(?:$|[\x00<>|;&)]))'
+    rb'|(?:^|(?<=[\s;|&(]))(?:cd|pushd|ls|cat|stat|du|df|find)\s+' + ROOT_WORD + rb'(?=\s|$|[<>|;&)])'
+    rb'|(?<!\x5c)\(\x2f(?=\s|\))'
+    rb'|[=<>][ \t]*' + ROOT_WORD + rb'(?=\s|$|[<>|;&)])', re.M)
 
 
 def local_path(value, name):
     if WINDOWS.search(value) or (b'file:' + b'/' * 2) in value.lower():
         return True
     value = WEB.sub(b'URL', value)
+    if LONE_ROOT.search(value):
+        return True
     for quoted in QUOTED_ROOT.finditer(value):
         token = quoted[2]
         if token not in ROUTES.get(name, ()):

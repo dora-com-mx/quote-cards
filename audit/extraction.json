@@ -11,9 +11,13 @@
     },
     {
       "path": "packages/quote-cards-sdk/src/styles.css",
-      "change": "unchanged",
+      "change": "Two-offer comparison: intrinsic table layout at viewport <= 340px and container >= 16rem",
+      "transform": {
+        "before": "@media (max-width: 340px) { @container (min-width: 16rem) {\n  .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count=\"2\"] {\n    table-layout: fixed; width: 100%; min-width: 0;",
+        "after": "@media (max-width: 340px) { @container (min-width: 16rem) {\n  .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count=\"2\"] {\n    table-layout: auto; width: 100%; min-width: 0;"
+      },
       "originSha256": "ff0a0891edc0b521ea8113982fc86429ae696c7b71261fd10ed90c33c3e50ea6",
-      "sha256": "ff0a0891edc0b521ea8113982fc86429ae696c7b71261fd10ed90c33c3e50ea6"
+      "sha256": "cfc35cf4cff108f6149326518f4009ccb680e7ea55d2760a46f97c8cd9ccdbb9"
     },
     {
       "path": "packages/quote-cards-sdk/index.d.ts",

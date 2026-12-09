@@ -1120,7 +1120,7 @@
    the two-offer layout with room at the user's root font size. */
 @media (max-width: 340px) { @container (min-width: 16rem) {
   .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] {
-    table-layout: fixed; width: 100%; min-width: 0;
+    table-layout: auto; width: 100%; min-width: 0;
   }
   .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] .compare-label-col { width: 36%; }
   .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count="2"] .compare-offer-col { width: 32%; }

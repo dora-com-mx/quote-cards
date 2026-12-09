@@ -27,6 +27,15 @@ async function run(file, width = 1280, height = 1400) {
       await page.waitForFunction(() => document.querySelector('#probe').textContent !== 'pending');
       const result = JSON.parse(await page.locator('#probe').textContent());
       assert.ok(!result.error, result.error);
+      if (result.headers && result.travel > 1) {
+        const region = page.locator('.quote-card-cross-comparison-scroll');
+        assert.equal(await region.evaluate(n=>n.tabIndex),0);
+        await region.focus();
+        for (const [key,end] of [['ArrowRight',result.travel],['ArrowLeft',0]]) {
+          for (let i=0;i<Math.ceil(result.travel/10)+4;i++) await page.keyboard.press(key);
+          await page.waitForFunction(end=>Math.abs(document.querySelector('.quote-card-cross-comparison-scroll').scrollLeft-end)<=1,end);
+        }
+      }
       return result;
     } finally { await browser.close(); }
   } finally {server.close();}
@@ -145,17 +154,17 @@ async function responsiveLayoutProbe(hostWidth, {viewportWidth = hostWidth, high
   } finally { await rm(directory, {recursive:true, force:true}); }
 }
 
-async function monetaryOverflowProbe(width = 320) {
+async function monetaryOverflowProbe(width = 320, viewport = 500, doubled = false, amount = Number.MAX_SAFE_INTEGER, restoreFixed = false) {
   assert.ok(chromium, 'Chromium is required for rendered quote-card regressions; set CHROMIUM_BIN');
   const directory = await mkdtemp(path.join(tmpdir(), 'quote-cards-money-'));
   try {
     const moduleUrl = '/index.js';
     const cssUrl = '/quote-cards.css';
-    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${cssUrl}"><style>html,body{margin:0}#cards{width:${width}px;max-width:100%}</style></head><body><main id="cards"></main><pre id="probe">pending</pre>
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${cssUrl}"><style>html{font-size:${doubled ? 200 : 100}%}html,body{margin:0}#cards{width:${width}px;max-width:100%}</style></head><body><main id="cards"></main><pre id="probe">pending</pre>
       <script type="module">
       window.addEventListener('error', event => { document.querySelector('#probe').textContent=JSON.stringify({error:String(event.error?.stack || event.message)}); });
       import {mountQuoteCards} from ${JSON.stringify(moduleUrl)};
-      const amount=Number.MAX_SAFE_INTEGER;
+      const amount=${amount};
       const makeOffer=(id,currency,product)=>({id,carrier:'Aseguradora de prueba',product,currency,tax_included:true,annual_price:amount,annual_quote:{headline_price:amount,total:amount,payments:[{label:'Pago anual exacto',amount}]},premium_breakdown:{annual:{net:amount,taxes:amount,total:amount}},coverage_details:[]});
       const offers=[makeOffer('extreme-usd','USD','Extremo USD'),makeOffer('extreme-mxn','MXN','Extremo MXN')];
       const host=document.querySelector('#cards');
@@ -174,12 +183,24 @@ async function monetaryOverflowProbe(width = 320) {
         details[offer.currency]=[...qa('.product-comparison-table .compare-header-price',dialog).map(describe),...qa('.quote-card-price-grid dd',dialog).map(describe),...qa('.quote-card-detail-payment-schedule dd',dialog).map(describe)];
         q('[data-testid="quote-details-close"]',dialog).click();await new Promise(resolve=>setTimeout(resolve,0));
       }
-      document.querySelector('#probe').textContent=JSON.stringify({expected,summary,cross,details,bodyOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth});
+      const closedOverflow=document.documentElement.scrollWidth-document.documentElement.clientWidth;
+      q('[data-testid=compare-button]').click();
+      const region=q('.quote-card-cross-comparison-scroll');
+      if (${restoreFixed}) region.querySelector('table').style.tableLayout='fixed';
+      const bounds=n=>{const b=n.getBoundingClientRect();return [b.left,b.right];};
+      const headers=qa('.compare-header-price',region).map(n=>{
+        const range=document.createRange();range.selectNodeContents(n);
+        return {ink:bounds(range),cell:bounds(n.closest('th')),lines:describe(n).lines,text:n.textContent};
+      });
+      const headerHeight=region.querySelector('thead').getBoundingClientRect().height;
+      const close=q('[data-testid=comparison-close]',region.closest('dialog')).getBoundingClientRect();
+      document.querySelector('#probe').textContent=JSON.stringify({expected,summary,cross,details,headers,
+        closedOverflow,headerHeight, host:host.clientWidth,root:getComputedStyle(document.documentElement).fontSize,control:[close.width,close.height],
+        travel:region.scrollWidth-region.clientWidth,region:bounds(region),bodyOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth});
       </script></body></html>`;
     const file = path.join(directory, 'probe.html');
     await writeFile(file, html);
-    // This pre-existing stress fixture covers a narrow embed, not a phone viewport.
-    return await run(file, 500, 1600);
+    return await run(file, viewport, 1600);
   } finally { await rm(directory, {recursive:true, force:true}); }
 }
 
@@ -346,6 +367,7 @@ test('price and header actions remain readable rendered text at integration widt
 
 test('maximum safe integer prices in a 320px embed in a 500px viewport', async () => {
   const p = await monetaryOverflowProbe(320);
+  assert.equal(p.closedOverflow, 0, JSON.stringify(p));
   assert.equal(p.bodyOverflow, 0, JSON.stringify(p));
   assert.match(p.expected.USD, /9,007,199,254,740,991\.00/);
   assert.match(p.expected.MXN, /9,007,199,254,740,991\.00/);
@@ -358,6 +380,39 @@ test('maximum safe integer prices in a 320px embed in a 500px viewport', async (
   }
   assert.ok(p.summary.USD[0].lines > 1, JSON.stringify(p.summary.USD[0]));
   assert.ok(p.summary.MXN[0].lines > 1, JSON.stringify(p.summary.MXN[0]));
+});
+
+function assertHeaderFit(headers){
+  for(const h of headers){
+    assert.equal(h.lines,1);
+    assert.ok(h.ink[0]>=h.cell[0]-.5 && h.ink[1]<=h.cell[1]+.5,`clipped price: ${JSON.stringify(h)}`);
+  }
+  assert.ok(headers[0].ink[1]<=headers[1].ink[0]);
+}
+for (const doubled of [false,true]) test(`true 320 comparison prices at ${doubled?200:100}% root`, async () => {
+  const p=await monetaryOverflowProbe(320,320,doubled);
+  assert.equal(p.host,320); assert.equal(p.root,doubled?'32px':'16px');
+  assert.equal(p.closedOverflow,0); assert.equal(p.bodyOverflow,0); assert.ok(p.control.every(n=>n>=44));
+  assert.deepEqual(p.headers.map(h=>h.text),[p.expected.USD,p.expected.MXN]);
+  assertHeaderFit(p.headers);
+  assert.ok(p.travel>0 && p.region[0]>=0 && p.region[1]<=320);
+  assert.ok(p.headers[0].ink[0]>=p.region[0] && p.headers[1].ink[1]-p.travel<=p.region[1]+1);
+});
+test('restoring fixed layout reproduces clipped true 320 prices', async()=>{
+  const p=await monetaryOverflowProbe(320,320,false,Number.MAX_SAFE_INTEGER,true);
+  assert.equal(p.travel,0);
+  assert.throws(()=>assertHeaderFit(p.headers),new RegExp('clipped price'));
+});
+test('realistic prices retain compact true 320 comparison',async()=>{
+  const p=await monetaryOverflowProbe(320,320,false,850.12);
+  assertHeaderFit(p.headers);
+  assert.equal(p.travel,0,JSON.stringify(p.headers));
+  assert.deepEqual(p.headers.map(h=>h.lines),[1,1]);
+  const original=await monetaryOverflowProbe(320,320,false,850.12,true);
+  assert.deepEqual(p.headers,original.headers);
+  assert.equal(p.headerHeight,original.headerHeight);
+  assert.deepEqual(p.region,original.region);
+  assert.deepEqual(p.control,original.control);
 });
 
 test('unknown coverage keeps balanced readable label and value tracks', async () => {

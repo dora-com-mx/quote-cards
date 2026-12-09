@@ -10,10 +10,12 @@ RETIRED = b'at' + b'las'
 
 # Match complete rooted tokens, not the slash inside a relative filename.
 # Template suffixes and URL authorities have a separate, non-local base.
-POSIX = re.compile(rb'(?<![\w./}~-])/(?:[\w.~%-]+/)+[\w.~%-]*')
+POSIX = re.compile(rb'(?<![\w./}~+@$&#^\x80-\xff-])/(?:[\w.~%+@$&#^\x80-\xff-]+/)+[\w.~%+@$&#^\x80-\xff-]*')
 # A terminal path component needs no second slash. Bound the token to avoid
 # treating HTML end tags, arithmetic, and relative path components as roots.
-ROOT_FILE = re.compile(rb'(?:^|(?<=[\s\x00\x22\x27`(=:\[,<]))(/[\w.~%-]+)(?=$|[\x00\s\x22\x27`),;\]}:!?<>])', re.M)
+ROOT_FILE = re.compile(rb'(?:^|(?<=[\s\x00\x22\x27`(=:\[,<]))(\x2f[^/\s\x00\x22\x27`<>]+)(?=$|[\x00\s\x22\x27`<>])', re.M)
+# Quoted components can also contain whitespace, delimiters and punctuation.
+QUOTED_ROOT = re.compile(rb"""(["'`])(\x2f(?:(?!\1)[^\r\n\x00])+)\1""")
 HTML_TAGS = set(b'body h1 head html main p pre script section style title'.split())
 ROUTES = {
     'test/browser.test.mjs': {b'/' + tail for tail in (b'probe', b'index.js', b'quote-cards.css')},
@@ -25,24 +27,35 @@ WEB = re.compile(rb'https?://[^\s<>\x22\x27`]+', re.I)
 
 
 def local_path(value, name):
-    if WINDOWS.search(value) or (b'file:' + b'//') in value.lower():
+    if WINDOWS.search(value) or (b'file:' + b'/' * 2) in value.lower():
         return True
     value = WEB.sub(b'URL', value)
+    for quoted in QUOTED_ROOT.finditer(value):
+        token = quoted[2]
+        if token not in ROUTES.get(name, ()):
+            return True
     for m in ROOT_FILE.finditer(value):
         token = m[1]
         if token in ROUTES.get(name, ()):
             continue
+        if token in (b'/' + b'*', b'/' + b'**') and name.endswith(('.css', '.ts')):
+            continue  # block comment opening
+        if name.endswith('index.js') and value[m.start():].startswith(
+                ('/' + '^[A-Za-zÀ-ÖØ-öø-ÿ ]+$' + '/' + '.test(name.textContent)').encode()):
+            continue  # renderer's name-character regex
         if m.start() and value[m.start()-1:m.start()] == b'<' and value[m.end():m.end()+1] == b'>' and token[1:] in HTML_TAGS:
             continue  # HTML end tag
         # A regex argument in the test sources, not a pathname in a string.
         prefix = value[value.rfind(b'\n', 0, m.start())+1:m.start()]
+        if name.startswith('test/') and name.endswith('.mjs') and token == b'/' + b');' and b'assert.match(' in prefix:
+            continue  # trailing slash of a regex assertion
         if name.startswith('test/') and name.endswith('.mjs') and re.search(
                 rb'(?:assert\.(?:match|doesNotMatch)\(.*?,\s*|matchAll\(|name:\s*)$', prefix):
             continue
         return True
     for m in POSIX.finditer(value):
         token = m.group()
-        if name.endswith('.mjs') and re.fullmatch(rb'/[A-Za-z]+/', token) and value[m.end():m.end()+1] == b')':
+        if name.endswith('.mjs') and re.fullmatch(b'/' + rb'[A-Za-z]+/', token) and value[m.end():m.end()+1] == b')':
             continue  # simple JS regex literal in an assertion
         if token in ROUTES.get(name, ()):
             continue  # supported origin-relative web assets

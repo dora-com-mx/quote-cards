@@ -92,6 +92,42 @@ class Archives(unittest.TestCase):
         check_pack(self.pack)
         check_zip(self.kit)
 
+    def test_root_component_probes(self):
+        # Exercise the actual source CLI and readers with matching member bytes:
+        # a content mismatch is not evidence that the identity check ran.
+        allowed = 'https://example.org/résumé.pdf relative/quote+cards </main>'.encode()
+        probes = [(allowed, False)]
+        for name in ('résumé.pdf', 'quote+cards', '🧾', '$quote@v2', 'a=b', 'with space'):
+            token = b'/' + name.encode()
+            probes.extend([(b'root="' + token + b'"', True), (b'path: ' + token, True)])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)
+            for path in ('scripts/artifacts.py', 'scripts/public_identity.py', 'package.json'):
+                dest=checkout/path; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(repo_bytes(ROOT/path))
+            for data, rejected in probes:
+                with self.subTest(data=data):
+                    (checkout/'guide.md').write_bytes(data)
+                    proc=subprocess.run([sys.executable,'-B','scripts/public_identity.py','guide.md'],cwd=checkout,capture_output=True)
+                    self.assertEqual(proc.returncode != 0,rejected,proc.stderr)
+                    if rejected:self.assertIn(b'non-public identity: guide.md',proc.stderr)
+                    package_read=package_bytes
+                    def member(path):
+                        return data if path=='package/README.md' else package_read(path)
+                    with patch('artifacts.package_bytes',side_effect=member):
+                        buf=io.BytesIO()
+                        with tarfile.open(fileobj=io.BytesIO(self.pack)) as src, tarfile.open(fileobj=buf,mode='w:gz') as dest:
+                            for entry in src:
+                                payload=member(entry.name); entry.size=len(payload); dest.addfile(entry,io.BytesIO(payload))
+                        if rejected:
+                            with self.assertRaisesRegex(ValueError,'non-public identity: package/README'):check_pack(buf.getvalue())
+                        else:check_pack(buf.getvalue())
+                    files=kit_files(); files[KIT+'/'+'README.md']=data
+                    with patch('artifacts.kit_files',return_value=files):
+                        buf=io.BytesIO(); build_kit(buf)
+                        if rejected:
+                            with self.assertRaisesRegex(ValueError,'non-public identity: '+KIT):check_zip(buf.getvalue())
+                        else:check_zip(buf.getvalue())
+
     def test_undeclared_source_change(self):
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp)

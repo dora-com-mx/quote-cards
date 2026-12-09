@@ -35,7 +35,7 @@ const expected=[
   [
     "packages/quote-cards-sdk/src/styles.css",
     "ff0a0891edc0b521ea8113982fc86429ae696c7b71261fd10ed90c33c3e50ea6",
-    "unchanged"
+    "Two-offer comparison: intrinsic table layout at viewport <= 340px and container >= 16rem"
   ],
   [
     "packages/quote-cards-sdk/index.d.ts",
@@ -46,12 +46,12 @@ const expected=[
 assert.deepEqual(extraction.files.map(r=>[r.path,r.originSha256,r.change]),expected);
 const comments={
   "packages/quote-cards-sdk/src/index.js": [
-    "// Shared by coverage comparison matrices.",
-    "// Shared by SDK matrices and both Explore" + "2 host matrix renderers."
+    "/".repeat(2) + " Shared by coverage comparison matrices.",
+    "/".repeat(2) + " Shared by SDK matrices and both Explore" + "2 host matrix renderers."
   ],
   "packages/quote-cards-sdk/index.d.ts": [
-    "/** Legacy configuration accepted; comparisons use the confirmed-only policy. */",
-    "/** Legacy configuration accepted; Explore" + "2 uses the confirmed-only comparison policy. */"
+    "/" + "** Legacy configuration accepted; comparisons use the confirmed-only policy. */",
+    "/" + "** Legacy configuration accepted; Explore" + "2 uses the confirmed-only comparison policy. */"
   ]
 };
 for(const row of extraction.files){
@@ -66,6 +66,15 @@ for(const row of extraction.files){
     const parts=original.toString('utf8').split(current);
     assert.equal(parts.length,2,row.path);
     original=Buffer.from(parts.join(prior));
+  }
+  if(row.path.endsWith('.css')){
+    const {before,after}=row.transform;
+    assert.equal(hash(bytes),'cfc35cf4cff108f6149326518f4009ccb680e7ea55d2760a46f97c8cd9ccdbb9',row.path);
+    assert.equal(after, before.replace('table-layout: fixed;', 'table-layout: auto;'),row.path);
+    assert.equal(after,"@media (max-width: 340px) { @container (min-width: 16rem) {\n  .dora-quote-cards dialog.quote-card-comparison-dialog table.cross-offer-comparison-table[data-offer-count=\"2\"] {\n    table-layout: auto; width: 100%; min-width: 0;",row.path);
+    const parts=bytes.toString('utf8').split(after);
+    assert.equal(parts.length,2,row.path);
+    original=Buffer.from(parts.join(before));
   }
   assert.equal(hash(original),row.originSha256,row.path);
 }

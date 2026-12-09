@@ -54,7 +54,7 @@ class Archives(unittest.TestCase):
                     subprocess.run([sys.executable,'scripts/build-kit.py','--sdk'], cwd=checkout, check=True)
                 finally:
                     os.umask(old)
-                data = archive_bytes(checkout/'artifacts'/TGZ)
+                data = archive_bytes(checkout / 'artifacts' / TGZ)
                 check_pack(data)  # includes exact 0644 mode on every member
                 self.assertEqual(data, self.pack)
 
@@ -72,7 +72,7 @@ class Archives(unittest.TestCase):
         for path, data in [('nested/'+retired.decode(), b''), ('example', b'\0'+retired)]:
             with self.assertRaisesRegex(ValueError, 'retired public name'):
                 check_identity(path, data)
-        for token in (b'/ho'+b'me/operator/file', b'AK'+b'IA'+b'X'*16, b'dora'+b'.com.mx'):
+        for token in (b'/' + b'home/operator/file', b'AK'+b'IA'+b'X'*16, b'dora'+b'.com.mx'):
             with self.assertRaisesRegex(ValueError, 'non-public identity'):
                 check_identity('example',token)
         for token in (b'ExPlo' + b're2', b'Host-' + b'App', b'/' + b'srv/quote-review/inputs/sdk',
@@ -80,7 +80,14 @@ class Archives(unittest.TestCase):
                       bytes([92,92]) + br'server\share\sdk'):
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, 'non-public identity'):
                 check_identity('public.txt', token)
-        for token in (b'/docs/integration/sdk', b'https://example.org/a/b', b'relative/a/b'):
+        for token in (b'/' + b'release-notes.txt', b'/' + b'workspace.', b'/' + b'docs/local/file', b'/' + b'foo'):
+            for name in ('public.txt', 'package/README.md', KIT+'/'+'README.md'):
+                with self.subTest(token=token, name=name), self.assertRaisesRegex(ValueError, 'non-public identity'):
+                    check_identity(name, token)
+            with self.assertRaisesRegex(ValueError, 'non-public identity'):
+                check_identity(token.decode(), b'')
+        check_identity('test/artifacts.py', b'/docs/integration/sdk')
+        for token in (b'https://example.org/a/b', b'https://example.org', b'relative/a/b'):
             check_identity('public.txt', token)
         check_pack(self.pack)
         check_zip(self.kit)
@@ -134,7 +141,7 @@ class Archives(unittest.TestCase):
                     self.assertFalse(marker.exists(),'npm ran before verification')
 
     def test_bad_zip(self):
-        for extra in ('../outside','/absolute',KIT+'/index.js',KIT+'/extra'):
+        for extra in ('../outside','/'+'absolute',KIT+'/'+'index.js',KIT+'/'+'extra'):
             buf=io.BytesIO(self.kit)
             with warnings.catch_warnings(), zipfile.ZipFile(buf,'a') as z:
                 warnings.simplefilter('ignore');z.writestr(extra,b'')

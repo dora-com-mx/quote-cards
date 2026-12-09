@@ -36,4 +36,4 @@ export function checkContracts(root='packages/quote-cards-sdk/contracts/quote-op
   }
   for(const [id,doc] of docs)walk(doc,id);
 }
-if(process.argv[1]?.endsWith('/check-contracts.mjs'))checkContracts(process.argv[2]);
+if(path.basename(process.argv[1] || '') === 'check-contracts.mjs')checkContracts(process.argv[2]);

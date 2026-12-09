@@ -112,9 +112,9 @@ def kit_sources():
         if name in ('manifest.json','SHA256SUMS'):
             continue
         if name in ('index.js','quote-cards.css','index.d.ts'):
-            source = PKG/'dist'/name
+            source = PKG / 'dist' / name
         elif name == 'README.md' or name.startswith('example/'):
-            source = ROOT/'kit'/name
+            source = ROOT / 'kit' / name
         else:
             source = PKG/name
         yield name, source

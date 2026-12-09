@@ -11,6 +11,15 @@ RETIRED = b'at' + b'las'
 # Match complete rooted tokens, not the slash inside a relative filename.
 # Template suffixes and URL authorities have a separate, non-local base.
 POSIX = re.compile(rb'(?<![\w./}~-])/(?:[\w.~%-]+/)+[\w.~%-]*')
+# A terminal path component needs no second slash. Bound the token to avoid
+# treating HTML end tags, arithmetic, and relative path components as roots.
+ROOT_FILE = re.compile(rb'(?:^|(?<=[\s\x00\x22\x27`(=:\[,<]))(/[\w.~%-]+)(?=$|[\x00\s\x22\x27`),;\]}:!?<>])', re.M)
+HTML_TAGS = set(b'body h1 head html main p pre script section style title'.split())
+ROUTES = {
+    'test/browser.test.mjs': {b'/' + tail for tail in (b'probe', b'index.js', b'quote-cards.css')},
+    'test/kit-browser.mjs': {b'/' + b'example/logo.svg'},
+    'test/artifacts.py': {b'/' + b'docs/integration/sdk'},
+}
 WINDOWS = re.compile(rb'(?i)(?:\b[a-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+)')
 WEB = re.compile(rb'https?://[^\s<>\x22\x27`]+', re.I)
 
@@ -19,11 +28,23 @@ def local_path(value, name):
     if WINDOWS.search(value) or (b'file:' + b'//') in value.lower():
         return True
     value = WEB.sub(b'URL', value)
+    for m in ROOT_FILE.finditer(value):
+        token = m[1]
+        if token in ROUTES.get(name, ()):
+            continue
+        if m.start() and value[m.start()-1:m.start()] == b'<' and value[m.end():m.end()+1] == b'>' and token[1:] in HTML_TAGS:
+            continue  # HTML end tag
+        # A regex argument in the test sources, not a pathname in a string.
+        prefix = value[value.rfind(b'\n', 0, m.start())+1:m.start()]
+        if name.startswith('test/') and name.endswith('.mjs') and re.search(
+                rb'(?:assert\.(?:match|doesNotMatch)\(.*?,\s*|matchAll\(|name:\s*)$', prefix):
+            continue
+        return True
     for m in POSIX.finditer(value):
         token = m.group()
         if name.endswith('.mjs') and re.fullmatch(rb'/[A-Za-z]+/', token) and value[m.end():m.end()+1] == b')':
             continue  # simple JS regex literal in an assertion
-        if token.startswith(b'/docs/') or token == b'/example/logo.svg':
+        if token in ROUTES.get(name, ()):
             continue  # supported origin-relative web assets
         if name == '.gitignore' and token in (b'/' + b'artifacts/', b'/' + b'packages/quote-cards-sdk/dist/'):
             continue  # repository-root ignore rules
@@ -36,6 +57,8 @@ def local_path(value, name):
 def check_identity(name, data):
     forbidden = (rb'(?:/(?:home|Users|root)/[^/\s]+/|BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})')
     private = (b'explore' + b'2', b'host-' + b'app', b'layout17-' + b'center-fix', b'dora' + b'.com.mx')
+    if name.startswith('/'):
+        raise ValueError(f'non-public identity: {name}')
     for value in (os.fsencode(name), data):
         if local_path(value, name) or re.search(forbidden, value) or any(term in value.lower() for term in private):
             raise ValueError(f'non-public identity: {name}')

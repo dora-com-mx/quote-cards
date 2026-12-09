@@ -2,16 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
-import {promisify} from 'node:util';
-import {execFile} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
+import {chromium as browserType} from 'playwright-core';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const chromium = process.env.CHROMIUM_BIN || 'chromium';
-async function run(command, args) {
-  const file = fileURLToPath(args.pop());
+const chromium = execFileSync('which',[process.env.CHROMIUM_BIN || 'chromium'],{encoding:'utf8'}).trim();
+async function run(file, width = 1280, height = 1400) {
   const routes = new Map([['/probe', [file, 'text/html']], ...['index.js','quote-cards.css'].map(n => ['/'+n,[path.join(repo,'packages/quote-cards-sdk/dist',n),n.endsWith('.js')?'text/javascript':'text/css']])]);
   const server = createServer(async (req,res) => {
     const route = routes.get(req.url);
@@ -20,10 +19,32 @@ async function run(command, args) {
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   try {
-    const result = await promisify(execFile)(command,[...args,'--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',`http://127.0.0.1:${server.address().port}/probe`],{maxBuffer:8000000,timeout:60000});
-    return {...result,status:0};
+    const browser = await browserType.launch({executablePath:chromium,args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+    try {
+      const page = await browser.newPage({viewport:{width,height}});
+      await page.goto(`http://127.0.0.1:${server.address().port}/probe`);
+      assertViewport(await page.evaluate(() => window.innerWidth), width);
+      await page.waitForFunction(() => document.querySelector('#probe').textContent !== 'pending');
+      const result = JSON.parse(await page.locator('#probe').textContent());
+      assert.ok(!result.error, result.error);
+      return result;
+    } finally { await browser.close(); }
   } finally {server.close();}
 }
+
+function assertViewport(actual, requested) {
+  assert.equal(actual, requested, `viewport mismatch: requested ${requested}, measured ${actual}`);
+}
+
+test('a wider browser viewport cannot certify a narrow fixture', async () => {
+  const browser = await browserType.launch({executablePath:chromium});
+  try {
+    const page = await browser.newPage({viewport:{width:500,height:800}});
+    const measured = await page.evaluate(() => window.innerWidth);
+    assert.equal(measured,500);
+    for (const width of [320,390]) assert.throws(() => assertViewport(measured,width), new RegExp('viewport mismatch'));
+  } finally { await browser.close(); }
+});
 
 const offers = [
   {
@@ -102,7 +123,8 @@ async function responsiveLayoutProbe(hostWidth, {viewportWidth = hostWidth, high
       const escapingChildren=qa('*',first).map(node=>{const rect=node.getBoundingClientRect();return {className:node.className?.toString?.()||node.tagName,left:rect.left,right:rect.right,width:rect.width,height:rect.height};}).filter(rect=>rect.width>0&&rect.height>0&&(rect.left<cardRect.left-.5||rect.right>cardRect.right+.5));
       const cardWidth=first.getBoundingClientRect().width;
       document.querySelector('#probe').textContent=JSON.stringify({
-        hostWidth:${hostWidth},viewportWidth:${viewportWidth},cardRects,columns:[...new Set(cardRects.map(rect=>rect.left))],
+        hostWidth:host.getBoundingClientRect().width,viewportWidth:window.innerWidth,
+        compactDisclosure:q('.quote-card-details-trigger',first).nextElementSibling===q('.quote-card-assistance-section',first),cardRects,columns:[...new Set(cardRects.map(rect=>rect.left))],
         price:{text:price.textContent,lines:textLines(price),scrollWidth:price.scrollWidth,clientWidth:price.clientWidth},actions,
         unknownCoverage:{labelWidth:label.getBoundingClientRect().width,resultWidth:result.getBoundingClientRect().width,resultShare:result.getBoundingClientRect().width/cardWidth,labelLines:textLines(label),resultLines:textLines(result)},
         controls,identityWidth:identity.getBoundingClientRect().width,escapingChildren,
@@ -112,13 +134,14 @@ async function responsiveLayoutProbe(hostWidth, {viewportWidth = hostWidth, high
       </script></body></html>`;
     const file = path.join(directory, 'probe.html');
     await writeFile(file, html);
-    const result = await run(chromium, ['--headless=new','--no-sandbox','--disable-gpu',`--window-size=${viewportWidth},1400`,'--virtual-time-budget=2500','--dump-dom',pathToFileURL(file).href]);
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const match = result.stdout.match(/<pre id="probe">([^<]+)<\/pre>/);
-    assert.ok(match && match[1] !== 'pending', result.stdout);
-    const parsed = JSON.parse(match[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
-    assert.ok(!parsed.error, parsed.error);
-    return parsed;
+    const result = await run(file, viewportWidth);
+    assertViewport(result.viewportWidth, viewportWidth);
+    assert.equal(result.hostWidth, hostWidth);
+    assert.equal(result.rootFontSize, highZoom ? '32px' : '16px');
+    assert.equal(result.componentFontSize, result.rootFontSize);
+    console.info('layout', JSON.stringify({viewport:result.viewportWidth,host:result.hostWidth,rootFont:result.rootFontSize,compact:result.compactDisclosure}));
+    assert.equal(result.compactDisclosure, viewportWidth === 320, 'first disclosure placement');
+    return result;
   } finally { await rm(directory, {recursive:true, force:true}); }
 }
 
@@ -155,13 +178,8 @@ async function monetaryOverflowProbe(width = 320) {
       </script></body></html>`;
     const file = path.join(directory, 'probe.html');
     await writeFile(file, html);
-    const result = await run(chromium, ['--headless=new','--no-sandbox','--disable-gpu',`--window-size=${width},1600`,'--virtual-time-budget=3000','--dump-dom',pathToFileURL(file).href]);
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const match = result.stdout.match(/<pre id="probe">([^<]+)<\/pre>/);
-    assert.ok(match && match[1] !== 'pending', result.stdout);
-    const parsed = JSON.parse(match[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
-    assert.ok(!parsed.error, parsed.error);
-    return parsed;
+    // This pre-existing stress fixture covers a narrow embed, not a phone viewport.
+    return await run(file, 500, 1600);
   } finally { await rm(directory, {recursive:true, force:true}); }
 }
 
@@ -246,13 +264,7 @@ async function validationProbe() {
       </script></body></html>`;
     const file = path.join(directory, 'probe.html');
     await writeFile(file, html);
-    const result = await run(chromium, ['--headless=new','--no-sandbox','--disable-gpu','--virtual-time-budget=2500','--dump-dom',pathToFileURL(file).href]);
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const match = result.stdout.match(/<pre id="probe">([^<]+)<\/pre>/);
-    assert.ok(match && match[1] !== 'pending', result.stdout);
-    const parsed = JSON.parse(match[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
-    assert.ok(!parsed.error, parsed.error);
-    return parsed;
+    return await run(file);
   } finally { await rm(directory, {recursive:true, force:true}); }
 }
 
@@ -294,13 +306,7 @@ async function updateDefaultFrequencyProbe() {
       </script></body></html>`;
     const file = path.join(directory, 'probe.html');
     await writeFile(file, html);
-    const result = await run(chromium, ['--headless=new','--no-sandbox','--disable-gpu','--virtual-time-budget=2500','--dump-dom',pathToFileURL(file).href]);
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const match = result.stdout.match(/<pre id="probe">([^<]+)<\/pre>/);
-    assert.ok(match && match[1] !== 'pending', result.stdout);
-    const parsed = JSON.parse(match[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
-    assert.ok(!parsed.error, parsed.error);
-    return parsed;
+    return await run(file);
   } finally { await rm(directory, {recursive:true, force:true}); }
 }
 
@@ -338,7 +344,7 @@ test('price and header actions remain readable rendered text at integration widt
   }
 });
 
-test('maximum safe integer prices preserve exact USD and MXN text without clipping', async () => {
+test('maximum safe integer prices in a 320px embed in a 500px viewport', async () => {
   const p = await monetaryOverflowProbe(320);
   assert.equal(p.bodyOverflow, 0, JSON.stringify(p));
   assert.match(p.expected.USD, /9,007,199,254,740,991\.00/);
@@ -388,7 +394,7 @@ test('package declarations expose only presentation lifecycle and closed tokens'
   assert.match(declaration, /export type QuoteCurrency = 'MXN' \| 'USD'/);
   assert.match(declaration, /export type PaymentFrequency = 'annual' \| 'monthly'/);
   assert.doesNotMatch(declaration, /currency\?: string/);
-  assert.doesNotMatch(declaration, /fetch|navigate|localStorage|innerHTML|css:/i);
+  assert.doesNotMatch(declaration, new RegExp('fetch|navigate|localStorage|innerHTML|css:', 'i'));
 });
 
 test('mount and update reject closed currency and frequency tokens transactionally and recover', async () => {

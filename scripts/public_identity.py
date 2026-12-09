@@ -1,109 +1,320 @@
-"""Public naming policy for source paths and unpacked archive members."""
+"""Bounded lexical policy for public source paths and unpacked archive members."""
+import ast
 import io
 import os
 import re
 import subprocess
 import sys
 import tokenize
+from functools import lru_cache
+from typing import NamedTuple
 
-# Split the retired name so this policy can scan its own source too.
 RETIRED = b'at' + b'las'
-
-
-HTML_TAGS = set(b'body h1 head html main p pre script section style title'.split())
+S = bytes([47])
+BS = 92
+QUOTES = b'\x22\x27`'
 ROUTES = {
-    'test/browser.test.mjs': {b'/' + tail for tail in (b'probe', b'index.js', b'quote-cards.css')},
-    'test/kit-browser.mjs': {b'/' + b'example/logo.svg'},
-    'test/artifacts.py': {b'/' + b'docs/integration/sdk'},
+    'test/browser.test.mjs': {S + tail for tail in (b'probe', b'index.js', b'quote-cards.css')},
+    'test/kit-browser.mjs': {S + b'example/logo.svg'},
+    'test/artifacts.py': {S + b'docs/integration/sdk'},
 }
 WINDOWS = re.compile(rb'(?i)(?:\b[a-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+)')
-# Consume a complete enclosed HTTP word before considering its punctuation.
-# Bare URLs instead end at shell controls. Percent escapes are ordinary bytes.
-HTTP = rb'https?:\x2f\x2f'
-URL = (b'<' + HTTP + rb'[^\s<>\x00]+>|' +
-       rb'\]\(' + HTTP + rb'[^\s<>()\x00]+\)|' +
-       rb'(?P<q>[\x22\x27`])' + HTTP + rb'(?:(?!(?P=q))[^\s<>\x00])+(?P=q)|' +
-       HTTP + rb'(?:\x5c[^\r\n\x00]|[^\x5c\s<>\x22\x27`;|&()\x00])+')
-SLASH = bytes([47])
-EDGE = rb'(?<![^\s\x00\x22\x27`(=:\[,<>|;&])'
-START = re.compile(URL + rb'|<\x2f(?:' + b'|'.join(sorted(HTML_TAGS)) + rb')>|' + EDGE + rb'(?P<root>\x2f)', re.I)
-WORD = re.compile(rb'[^\s\x00\x22\x27`<>|;&()]+')
-# A bounded expression grammar, not a list of shell commands. Only skip the
-# operator/literal itself; following shell words still need classification.
-REGEX = rb'\x2f(?:\x5c[^\r\n]|\[(?:\x5c.|[^\]\x5c\r\n])*\]|[^\x2f\[\x5c\r\n])+\x2f[gimsuy]*(?=[).,;}])'
-JS_EXPR = re.compile(rb'(?:=\s*|&&\s*|,\s*|search\(|matchAll\(|name:\s*|replace\()' + REGEX)
-DIVISION = re.compile(rb'(?:grid-(?:column|row|area):\s*\d+(?:\s*\x2f\s*-?\d+)+|\b(?:const|let|var)\s+\w+\s*=\s*\w+\s+\x2f\s+\w+|\btotal \x2f \(subsequent(?:_payments)? \+ 1\))')
+HTTP = re.compile(rb'https?:\x2f\x2f', re.I)
+TAG_NAME = re.compile(rb'[A-Za-z][A-Za-z0-9:._-]*')
+ATTR = re.compile(rb'''[^\s"'=<>`\x2f]+''')
 
 
-def syntax_line(line, name):
-    if name.endswith(('.mjs', '.js')) or b'const ' in line:
-        line = JS_EXPR.sub(b'x', line)
-    line = DIVISION.sub(b'x', line)
-    if name.endswith(('.py', '.js', '.mjs')):
-        line = re.sub(rb'(?<=number) \x2f (?=\d)', b'x', line)
-        line = re.sub(rb'([\x22\x27])\x2f\1(?=\s*(?:[+.)\],:]|not in))', b'x', line)
-        line = line.replace(b"join(' " + SLASH + b" ')", b'x')
-    return line
+def html_tag(text, start):
+    """Return the end and attribute data only for a complete tag."""
+    i = start + 1
+    closing = text[i:i+1] == S
+    tag = TAG_NAME.match(text, i + closing)
+    if not tag: return None
+    i = tag.end(); values = []
+    while i < len(text):
+        space = i
+        while i < len(text) and text[i] in SPACE: i += 1
+        if text[i:i+1] == b'>': return i+1, values
+        if not closing and text.startswith(S+b'>', i): return i+2, values
+        if closing or space == i: return None
+        key = ATTR.match(text, i)
+        if not key: return None
+        i = key.end()
+        sep = i
+        while sep < len(text) and text[sep] in SPACE: sep += 1
+        if text[sep:sep+1] != b'=': continue
+        i = sep + 1
+        while i < len(text) and text[i] in SPACE: i += 1
+        if i >= len(text): return None
+        if text[i] in QUOTES[:2]:
+            end = text.find(text[i:i+1], i+1)
+            if end < 0: return None
+            values.append((i+1, end)); i = end+1
+        else:
+            begin = i
+            while i < len(text) and text[i] not in SPACE + b'''"'=<>`''': i += 1
+            if begin == i: return None
+            values.append((begin,i))
+    return None
+SPACE = b' \t\r\n\v\f\0'
+BREAK = SPACE + b'<>|;&()'
 
 
-def python_operators(value):
-    # Pathlib joins are Python operators, including between string literals.
-    # Tokenize before masking: a shell example inside a string is still data.
-    try:
-        lines = value.decode().split('\n')
-        operators = list(tokenize.generate_tokens(io.StringIO(value.decode()).readline))
-    except (UnicodeError, tokenize.TokenError, SyntaxError):
-        return value
-    for token in operators:
-        if token.type == tokenize.OP and token.string == chr(47):
-            row, col = token.start
-            line = lines[row-1]
-            lines[row-1] = line[:col] + 'x' + line[col+1:]
-    return '\n'.join(lines).encode()
+class Word(NamedTuple):
+    start: int
+    end: int
+    decoded: bytes
+    context: str
 
 
-def local_path(value, name):
-    if WINDOWS.search(value) or (b'file:' + SLASH * 2) in value.lower():
+def url_end(text, start, closer=None):
+    scheme = HTTP.match(text, start)
+    if not scheme:
+        return None
+    i = scheme.end()
+    depth = 0
+    while i < len(text):
+        c = text[i]
+        if c in SPACE:
+            break
+        if c == BS and i+1 < len(text):
+            i += 2
+            continue
+        if closer == 41 and c == 40:
+            depth += 1
+        elif c == closer:
+            if not depth:
+                return i+1 if i > scheme.end() else None
+            depth -= 1
+        elif c in b'<>' or (closer is None and c in BREAK + QUOTES):
+            break
+        i += 1
+    return i if closer is None and i > scheme.end() else None
+
+
+def words(text):
+    """Decode escapes while retaining boundaries for shell controls and assignments."""
+    i = 0
+    while i < len(text):
+        start = i
+        c = text[i]
+        if c == 60:
+            tag = html_tag(text, i)
+            if tag:
+                i, values = tag
+                for a, b in values:
+                    yield Word(a, b, text[a:b], 'attribute')
+                continue
+        # Only the delimited destination is protected, never its following word.
+        prefix = 2 if text.startswith(b'](', i) else 1 if c in QUOTES + b'<' else 0
+        closer = (41 if prefix == 2 else 62 if c == 60 else c) if prefix else None
+        end = url_end(text, i+prefix, closer)
+        if end:
+            yield Word(start, end, text[start:end], 'url')
+            i = end
+            continue
+        if c in BREAK + b'=:[,`':
+            i += 1
+            continue
+        data = bytearray()
+        quote = None
+        while i < len(text):
+            c = text[i]
+            if not quote and (c in BREAK + b'=:[,`' or (i > start and text.startswith(b'](', i))):
+                break
+            if c == quote:
+                quote = None; i += 1; continue
+            if not quote and c in QUOTES[:2]:
+                quote = c; i += 1; continue
+            if c == BS and i+1 < len(text) and (not quote or quote == 34 and text[i+1] in b'"$`\x5c\n'):
+                i += 1
+            data.append(text[i]); i += 1
+        yield Word(start, i, bytes(data), 'quoted' if text[start] in QUOTES else 'word')
+
+
+def prose(text, name):
+    if S not in text:
+        return False
+    for w in words(text):
+        if w.context == 'attribute':
+            value = w.decoded
+            if HTTP.match(value) and not any(c in SPACE for c in value): continue
+            if prose(value, name): return True
+        if w.context == 'quoted' and any(c in SPACE for c in w.decoded):
+            # Look inside a quoted command/example as well as at the operand.
+            # Command substitution contributes a relative prefix to its suffix.
+            inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
+            if prose(inside, name): return True
+        if w.context == 'url' or not w.decoded.startswith(S):
+            continue
+        if w.decoded in ROUTES.get(name, ()):
+            # Exact route, not a prefix or the first fragment of a quoted path.
+            before = text[w.start-1:w.start]
+            if not before or before not in (b'"', b"'", b'`') or text[w.end:w.end+1] == before:
+                continue
         return True
-    if name.endswith('.py') and b'\n' in value:
-        value = python_operators(value)
-    for raw in value.split(b'\n'):
-        line = syntax_line(raw, name)
-        for match in START.finditer(line):
-            if match.lastgroup != 'root':
-                continue
-            token = WORD.match(line, match.start())[0]
-            before = line[match.start()-1:match.start()]
-            after = line[match.start()+len(token):]
-            if token in ROUTES.get(name, ()) and (before not in (b'"', b"'", b'`') or after.startswith(before)):
-                continue
-            if name == '.gitignore' and token == line and token in (SLASH+b'artifacts/', SLASH+b'packages/quote-cards-sdk/dist/'):
-                continue
-            if name == 'test/artifacts.py' and token == SLASH+b'bin/sh':
-                continue
-            if token == SLASH*2 and name.endswith(('.js', '.mjs', '.ts', '.md')) and not line[:match.start()].strip():
-                continue  # standalone line-comment marker; scan the comment body
-            if token in (SLASH+b'*', SLASH+b'**', SLASH*2) and name.endswith(('.css','.ts','.mjs','.js')):
-                continue
-            return True
     return False
 
 
+def quoted_end(text, i):
+    quote = text[i]; i += 1
+    while i < len(text):
+        if text[i] == quote:
+            return i
+        i += 2 if text[i] == BS else 1
+    return i
+
+
+def regex_end(text, i):
+    bracket = False
+    i += 1
+    while i < len(text) and text[i] not in b'\r\n':
+        c = text[i]; i += 1
+        if c == BS:
+            i += 1
+        elif c == 91:
+            bracket = True
+        elif c == 93:
+            bracket = False
+        elif c == 47 and not bracket:
+            while i < len(text) and text[i] in b'dgimsuvy':
+                i += 1
+            return i
+    return None
+
+
+IDENT = re.compile(rb'[\w$]+')
+GRID = re.compile(rb'\bgrid-(?:column|row|area):\s*-?\d+(?:\s*\x2f\s*-?\d+)+')
+FORMULA = re.compile(rb'\btotal \x2f \(subsequent_payments \+ 1\)')
+
+
+def code(text, name, css=False):
+    i = 0
+    operand = True
+    while i < len(text):
+        c = text[i]
+        if c in SPACE:
+            i += 1; continue
+        if text.startswith(S+b'*', i) or (not css and text.startswith(S*2, i)):
+            block = text[i+1] == 42
+            end = text.find(b'*'+S if block else b'\n', i+2)
+            if end < 0: end = len(text)
+            if prose(FORMULA.sub(b'x', text[i+2:end]), name): return True
+            i = end + (2 if block else 1); continue
+        if c in QUOTES:
+            end = quoted_end(text, i)
+            literal = text[i+1:end]
+            left = text[max(0,i-24):i].rstrip(); right = text[end+1:end+24].lstrip()
+            separator = literal == S and (left.endswith((b'.split(', b'.startsWith(', b'+', b".replaceAll('~1',")) or right.startswith((b'+', b'.repeat(')))
+            if c == 96:
+                # Template expressions are code; the surrounding chunks are strings.
+                continuation = False
+                for part in re.split(rb'(\$\{[^{}]*\})', literal):
+                    if part.startswith(b'${') and part.endswith(b'}'):
+                        if code(part[2:-1], name): return True
+                        continuation = True
+                    elif prose((b'x' if continuation else b'') + part, name): return True
+            elif not separator and not (literal == b' '+S+b' ' and left.endswith(b'.join(')) and prose(literal, name): return True
+            operand = False; i = end+1; continue
+        if css:
+            grid = GRID.match(text, i)
+            if grid:
+                i = grid.end(); continue
+        ident = IDENT.match(text, i)
+        if ident:
+            operand = ident[0] in (b'return', b'throw', b'case'); i = ident.end(); continue
+        if c == 47:
+            if css and i and text[i-1:i].isalnum() and text[i+1:i+2].isdigit():
+                i += 1; continue  # compact font size and line height
+            if css or operand:
+                end = None if css else regex_end(text, i)
+                if end is None: return True
+                i = end; operand = False; continue
+            operand = True
+        else:
+            operand = c not in b')]}'
+        i += 1
+    return False
+
+
+def python_source(text, name):
+    try:
+        ast.parse(text.decode())  # malformed source gets no code-only exemptions
+        tokens = tokenize.generate_tokens(io.StringIO(text.decode()).readline)
+        for t in tokens:
+            if t.type == tokenize.COMMENT and prose(t.string.encode(), name): return True
+            if t.type != tokenize.STRING: continue
+            raw = t.string.encode(); m = re.match(rb'''[rRbBuUfF]*("""|''' + b"'''" + rb'''|"|')''', raw)
+            literal = raw[m.end():-len(m[1])]
+            left = t.line[:t.start[1]].rstrip(); right = t.line[t.end[1]:].lstrip()
+            if literal == S and (left.endswith(('.split(', '+')) or right.startswith(('+', 'not in'))): continue
+            if literal.startswith(b'#!'+S+b'bin/sh') and name == 'test/artifacts.py': literal = literal[9:]
+            if document(literal, name): return True
+        return False
+    except (UnicodeError, tokenize.TokenError, SyntaxError):
+        return prose(text, name)
+
+
+def fenced(text, name, lang):
+    if lang in (b'js', b'javascript', b'ts'): return code(text, name)
+    if lang in (b'py', b'python'): return python_source(text, name)
+    if lang == b'css': return code(text, name, css=True)
+    for line in text.splitlines():
+        if lang == b'html' and line.lstrip().startswith(S*2+b' '): line = line.lstrip()[2:]
+        if prose(line, name): return True
+    return False
+
+
+def document(text, name):
+    fence = None
+    block = []
+    for line in text.splitlines():
+        body = line.strip()
+        if fence is not None:
+            if body == b'```':
+                if fenced(b'\n'.join(block), name, fence): return True
+                block.clear(); fence = None
+            else: block.append(line)
+            continue
+        if re.fullmatch(rb'```[\w-]*', body):
+            fence = body[3:].lower(); continue
+        if re.match(rb'(const|let|var)\s+\w+\s*=', body):
+            if code(body, name): return True
+        elif re.fullmatch(rb'\w+\s*=\s*\w+(?:\s*\x2f\s*\w+)+', body):
+            if python_source(body, name): return True
+        elif body.startswith((b'grid-column:', b'grid-row:', b'grid-area:')) or re.match(rb'[.#][\w-]+\s*\{', body):
+            if code(body, name, css=True): return True
+        elif prose(FORMULA.sub(b'x', body), name): return True
+    return fence is not None and fenced(b'\n'.join(block), name, fence)
+
+
+@lru_cache(maxsize=128)
+def local_path(value, name):
+    if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
+    if S not in value: return False
+    if name.endswith('.py'): return python_source(value, name)
+    if name.endswith(('.js','.mjs','.ts','.css')): return code(value, name, name.endswith('.css'))
+    if name == '.gitignore':
+        value = b'\n'.join(line for line in value.splitlines() if line not in (S+b'artifacts/', S+b'packages/quote-cards-sdk/dist/'))
+    return document(value, name)
+
+
 def check_identity(name, data):
-    forbidden = (rb'(?:\x2f(?:home|Users|root)\x2f[^\x2f\s]+\x2f|BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})')
-    private = (b'explore' + b'2', b'host-' + b'app', b'layout17-' + b'center-fix', b'dora' + b'.com.mx')
-    if name.startswith('/'):
+    forbidden = rb'(?:\x2f(?:home|Users|root)\x2f[^\x2f\s]+\x2f|BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})'
+    private = (b'explore'+b'2', b'host-'+b'app', b'layout17-'+b'center-fix', b'dora'+b'.com.mx')
+    path = os.fsencode(name)
+    if path.startswith(S) or local_path(path, '') or local_path(data, name):
         raise ValueError(f'non-public identity: {name}')
-    for value in (os.fsencode(name), data):
-        if local_path(value, name) or re.search(forbidden, value) or any(term in value.lower() for term in private):
+    for value in (path, data):
+        if re.search(forbidden, value) or any(term in value.lower() for term in private):
             raise ValueError(f'non-public identity: {name}')
-    if RETIRED in os.fsencode(name).lower() or RETIRED in data.lower():
+    if RETIRED in path.lower() or RETIRED in data.lower():
         raise ValueError(f'retired public name: {name}')
 
 
 if __name__ == '__main__':
     from artifacts import ROOT, repo_bytes
-    paths = set(sys.argv[1:])  # full source walk, also works in exported snapshots
+    paths = set(sys.argv[1:])
     if os.path.lexists(ROOT / '.git'):
         tracked = subprocess.check_output(['git', 'ls-files', '--cached', '-z'], cwd=ROOT)
         paths.update(os.fsdecode(p) for p in tracked.split(b'\0') if p)

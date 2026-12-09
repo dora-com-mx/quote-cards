@@ -149,12 +149,49 @@ class Archives(unittest.TestCase):
             (checkout/route).write_bytes(b"fetch('" + slash + b"probe')")
             subprocess.run([sys.executable,'-B','scripts/public_identity.py',route],cwd=checkout,check=True)
             probes.append(((checkout/route).read_bytes(), True))
-            for data, rejected in probes:
-                with self.subTest(data=data, boundary='source'):
-                    (checkout/'guide.md').write_bytes(data)
-                    proc=subprocess.run([sys.executable,'-B','scripts/public_identity.py','guide.md'],cwd=checkout,capture_output=True)
+            cases = [('guide.md', data, data, rejected) for data, rejected in probes]
+            def add(ext, lang, data, rejected):
+                guide = b'```' + lang + b'\n' + data + b'\n```' if lang else data
+                cases.append(('sample.' + ext, data, guide, rejected))
+
+            esc = bytes([92]); path = slash + b'release-notes.txt'
+            for tail in (b'', b'release-notes.txt', 'résumé.pdf'.encode()):
+                for prefix in (b'cat ', b'value=', b'cat <', b'cmd first '):
+                    for word, reject in ((esc+slash+tail, True), (b'""'+esc+slash+tail, True),
+                            (b"'"+slash+b"'"+tail, True), (esc*2+slash+tail, False),
+                            (b'"'+esc+slash+tail+b'"', False), (b"'"+esc+slash+tail+b"'", False)):
+                        add('md', b'', prefix+word, reject)
+            for ext, lang in (('js', b'js'), ('py', b'python')):
+                for word, reject in ((slash, True), (path, True), (b'relative/a', False)):
+                    for stmt in (b'x = ["%s", fallback]', b'call("%s")', b'x = {"key": "%s"}'):
+                        add(ext, lang, stmt % word, reject)
+            for target in (url+b'(b)?next='+slash+b'docs/top', url+b'(b(c)d)e?q=x', url+b'(b'+esc+b')c)'):
+                link = b'See [docs]('+target+b')'
+                for suffix, reject in ((b'', False), (b';cat '+path, True), (b'&&'+esc+path, True)):
+                    add('md', b'', link+suffix, reject)
+            for tag in (b'div', b'article', b'x-card', b'svg:path'):
+                for value, reject in ((b'relative/file', False), (url, False), (path, True), (slash, True)):
+                    markup = b'<'+tag+b' hidden data-href="'+value+b'">text<'+slash+tag+b'>'
+                    add('html', b'', markup, reject)
+                    add('html', b'', markup+b';cat '+path, True)
+            add('js', b'js', b'const root = ["'+slash+b'", fallback];', True)
+            add('md', b'', b'ratio = total '+slash+b' count', False)
+            for private in (b'C:'+esc+b'work'+esc+b'sdk', b'D:'+slash+b'work/sdk', esc*2+b'server'+esc+b'share', b'file:'+slash*3+b'srv/data'):
+                add('md', b'', private, True)
+            for expr in (b'(total '+slash+b' count)', b'total '+slash+b' count '+slash+b' n'):
+                add('js', b'js', b'const ratio = '+expr+b';', False)
+                for suffix in (b'', b'\nother = ratio'):
+                    add('py', b'python', b'ratio = '+expr+suffix, False)
+            add('js', b'js', b'const re = '+slash+b'[a'+slash+b'b]+'+slash+b'gi;', False)
+            add('css', b'css', b'a {background: url("'+path+b'")}', True)
+            add('js', b'js', b'const n = 1; '+slash*2+b' copy '+path, True)
+            add('py', b'python', b'x = 1  # copy '+path, True)
+            for filename, source, data, rejected in cases:
+                with self.subTest(data=source, filename=filename, boundary='source'):
+                    (checkout/filename).write_bytes(source)
+                    proc=subprocess.run([sys.executable,'-B','scripts/public_identity.py',filename],cwd=checkout,capture_output=True)
                     self.assertEqual(proc.returncode != 0,rejected,proc.stderr)
-                    if rejected:self.assertIn(b'non-public identity: guide.md',proc.stderr)
+                    if rejected:self.assertIn(('non-public identity: '+filename).encode(),proc.stderr)
                 with self.subTest(data=data, boundary='TGZ'):
                     package_read=package_bytes
                     def member(path):

@@ -102,6 +102,20 @@ class Archives(unittest.TestCase):
         root = b'/' + b'release-notes.txt'
         slash = bytes([47])
         url = b'https://example.org/a'
+        # Cross argument position with quoting; no command-name whitelist.
+        for operand in (slash, b"'" + slash + b"'", b'"' + slash + b'"'):
+            for command in (b'ls %s -d', b'ls -d %s .', b'utility --flag item %s',
+                            b'utility --out=%s next', b'utility 2>>%s next'):
+                probes.append((command % operand, True))
+        for punctuation in (b'&', b';', b'|', b'%26%3B%7C'):
+            target = url + b'?x=1' + punctuation + b'next=' + slash + b'docs/top#frag'
+            for left, right in ((b'<', b'>'), (b'"', b'"'), (b"'", b"'"), (b'[guide](', b')')):
+                wrapped = left + target + right
+                probes.extend(((b'See ' + wrapped, False), (wrapped + b'&&ls -d ' + slash + b' .', True)))
+            probes.append((url + b'?x=' + slash + b'docs/top#part' + punctuation + b'relative', False))
+        for op in (b';', b'|', b'&'):
+            probes.extend(((url + bytes([92]) + op + b'next=' + slash + b'docs', False),
+                           (url + op + b'ls -d ' + slash + b' .', True)))
         for op in (b';', b'|', b'&', b'&&', b'||', b'>', b'>>', b'<', b'<<'):
             for path in (root, slash + b'usr/bin/tool', slash):
                 probes.append((url + op + path, True))

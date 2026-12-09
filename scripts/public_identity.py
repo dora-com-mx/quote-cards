@@ -1,22 +1,15 @@
 """Public naming policy for source paths and unpacked archive members."""
+import io
 import os
 import re
 import subprocess
 import sys
+import tokenize
 
 # Split the retired name so this policy can scan its own source too.
 RETIRED = b'at' + b'las'
 
 
-# Match complete rooted tokens, not the slash inside a relative filename.
-# Template suffixes and URL authorities have a separate, non-local base.
-POSIX = re.compile(rb'(?<![\w./}~+@$#^\x80-\xff-])/(?:[\w.~%+@$&#^\x80-\xff-]+/)+[\w.~%+@$&#^\x80-\xff-]*')
-# A terminal path component needs no second slash. Bound the token to avoid
-# treating arithmetic and relative path components as roots. Shell operators
-# can introduce a new word without intervening whitespace.
-ROOT_FILE = re.compile(rb'(?:^|(?<=[\s\x00\x22\x27`(=:\[,<>|;&]))(\x2f[^/\s\x00\x22\x27`<>]+)(?=$|[\x00\s\x22\x27`<>])', re.M)
-# Quoted components can also contain whitespace, delimiters and punctuation.
-QUOTED_ROOT = re.compile(rb"""(["'`])(\x2f(?:(?!\1)[^\r\n\x00])+)\1""")
 HTML_TAGS = set(b'body h1 head html main p pre script section style title'.split())
 ROUTES = {
     'test/browser.test.mjs': {b'/' + tail for tail in (b'probe', b'index.js', b'quote-cards.css')},
@@ -24,64 +17,80 @@ ROUTES = {
     'test/artifacts.py': {b'/' + b'docs/integration/sdk'},
 }
 WINDOWS = re.compile(rb'(?i)(?:\b[a-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+)')
-# A quoted URL can contain literal punctuation; an unquoted shell word
-# ends at a control operator. Keep those operators visible to path checks.
-WEB = re.compile(rb"""(["'])https?://[^\s<>"'`]+\1|https?://[^\s<>"'`;|&()]+""", re.I)
-# Require a complete shell word. Infix division (including grid tracks) and
-# language string literals used to construct paths are not shell operands.
-ROOT_WORD = rb"""(?:\x2f|"\x2f"|'\x2f'|`\x2f`)"""
-LONE_ROOT = re.compile(
-    rb'(?:^|(?<=[\s=<>|;&]))' + ROOT_WORD + rb'(?=[ \t]*(?:$|[\x00<>|;&)]))'
-    rb'|(?:^|(?<=[\s;|&(]))(?:cd|pushd|ls|cat|stat|du|df|find)\s+' + ROOT_WORD + rb'(?=\s|$|[<>|;&)])'
-    rb'|(?<!\x5c)\(\x2f(?=\s|\))'
-    rb'|[=<>][ \t]*' + ROOT_WORD + rb'(?=\s|$|[<>|;&)])', re.M)
+# Consume a complete enclosed HTTP word before considering its punctuation.
+# Bare URLs instead end at shell controls. Percent escapes are ordinary bytes.
+HTTP = rb'https?:\x2f\x2f'
+URL = (b'<' + HTTP + rb'[^\s<>\x00]+>|' +
+       rb'\]\(' + HTTP + rb'[^\s<>()\x00]+\)|' +
+       rb'(?P<q>[\x22\x27`])' + HTTP + rb'(?:(?!(?P=q))[^\s<>\x00])+(?P=q)|' +
+       HTTP + rb'(?:\x5c[^\r\n\x00]|[^\x5c\s<>\x22\x27`;|&()\x00])+')
+SLASH = bytes([47])
+EDGE = rb'(?<![^\s\x00\x22\x27`(=:\[,<>|;&])'
+START = re.compile(URL + rb'|<\x2f(?:' + b'|'.join(sorted(HTML_TAGS)) + rb')>|' + EDGE + rb'(?P<root>\x2f)', re.I)
+WORD = re.compile(rb'[^\s\x00\x22\x27`<>|;&()]+')
+# A bounded expression grammar, not a list of shell commands. Only skip the
+# operator/literal itself; following shell words still need classification.
+REGEX = rb'\x2f(?:\x5c[^\r\n]|\[(?:\x5c.|[^\]\x5c\r\n])*\]|[^\x2f\[\x5c\r\n])+\x2f[gimsuy]*(?=[).,;}])'
+JS_EXPR = re.compile(rb'(?:=\s*|&&\s*|,\s*|search\(|matchAll\(|name:\s*|replace\()' + REGEX)
+DIVISION = re.compile(rb'(?:grid-(?:column|row|area):\s*\d+(?:\s*\x2f\s*-?\d+)+|\b(?:const|let|var)\s+\w+\s*=\s*\w+\s+\x2f\s+\w+|\btotal \x2f \(subsequent(?:_payments)? \+ 1\))')
+
+
+def syntax_line(line, name):
+    if name.endswith(('.mjs', '.js')) or b'const ' in line:
+        line = JS_EXPR.sub(b'x', line)
+    line = DIVISION.sub(b'x', line)
+    if name.endswith(('.py', '.js', '.mjs')):
+        line = re.sub(rb'(?<=number) \x2f (?=\d)', b'x', line)
+        line = re.sub(rb'([\x22\x27])\x2f\1(?=\s*(?:[+.)\],:]|not in))', b'x', line)
+        line = line.replace(b"join(' " + SLASH + b" ')", b'x')
+    return line
+
+
+def python_operators(value):
+    # Pathlib joins are Python operators, including between string literals.
+    # Tokenize before masking: a shell example inside a string is still data.
+    try:
+        lines = value.decode().split('\n')
+        operators = list(tokenize.generate_tokens(io.StringIO(value.decode()).readline))
+    except (UnicodeError, tokenize.TokenError, SyntaxError):
+        return value
+    for token in operators:
+        if token.type == tokenize.OP and token.string == chr(47):
+            row, col = token.start
+            line = lines[row-1]
+            lines[row-1] = line[:col] + 'x' + line[col+1:]
+    return '\n'.join(lines).encode()
 
 
 def local_path(value, name):
-    if WINDOWS.search(value) or (b'file:' + b'/' * 2) in value.lower():
+    if WINDOWS.search(value) or (b'file:' + SLASH * 2) in value.lower():
         return True
-    value = WEB.sub(b'URL', value)
-    if LONE_ROOT.search(value):
-        return True
-    for quoted in QUOTED_ROOT.finditer(value):
-        token = quoted[2]
-        if token not in ROUTES.get(name, ()):
+    if name.endswith('.py') and b'\n' in value:
+        value = python_operators(value)
+    for raw in value.split(b'\n'):
+        line = syntax_line(raw, name)
+        for match in START.finditer(line):
+            if match.lastgroup != 'root':
+                continue
+            token = WORD.match(line, match.start())[0]
+            before = line[match.start()-1:match.start()]
+            after = line[match.start()+len(token):]
+            if token in ROUTES.get(name, ()) and (before not in (b'"', b"'", b'`') or after.startswith(before)):
+                continue
+            if name == '.gitignore' and token == line and token in (SLASH+b'artifacts/', SLASH+b'packages/quote-cards-sdk/dist/'):
+                continue
+            if name == 'test/artifacts.py' and token == SLASH+b'bin/sh':
+                continue
+            if token == SLASH*2 and name.endswith(('.js', '.mjs', '.ts', '.md')) and not line[:match.start()].strip():
+                continue  # standalone line-comment marker; scan the comment body
+            if token in (SLASH+b'*', SLASH+b'**', SLASH*2) and name.endswith(('.css','.ts','.mjs','.js')):
+                continue
             return True
-    for m in ROOT_FILE.finditer(value):
-        token = m[1]
-        if token in ROUTES.get(name, ()):
-            continue
-        if token in (b'/' + b'*', b'/' + b'**') and name.endswith(('.css', '.ts')):
-            continue  # block comment opening
-        if name.endswith('index.js') and value[m.start():].startswith(
-                ('/' + '^[A-Za-zÀ-ÖØ-öø-ÿ ]+$' + '/' + '.test(name.textContent)').encode()):
-            continue  # renderer's name-character regex
-        if m.start() and value[m.start()-1:m.start()] == b'<' and value[m.end():m.end()+1] == b'>' and token[1:] in HTML_TAGS:
-            continue  # HTML end tag
-        # A regex argument in the test sources, not a pathname in a string.
-        prefix = value[value.rfind(b'\n', 0, m.start())+1:m.start()]
-        if name.startswith('test/') and name.endswith('.mjs') and token == b'/' + b');' and b'assert.match(' in prefix:
-            continue  # trailing slash of a regex assertion
-        if name.startswith('test/') and name.endswith('.mjs') and re.search(
-                rb'(?:assert\.(?:match|doesNotMatch)\(.*?,\s*|matchAll\(|name:\s*)$', prefix):
-            continue
-        return True
-    for m in POSIX.finditer(value):
-        token = m.group()
-        if name.endswith('.mjs') and re.fullmatch(b'/' + rb'[A-Za-z]+/', token) and value[m.end():m.end()+1] == b')':
-            continue  # simple JS regex literal in an assertion
-        if token in ROUTES.get(name, ()):
-            continue  # supported origin-relative web assets
-        if name == '.gitignore' and token in (b'/' + b'artifacts/', b'/' + b'packages/quote-cards-sdk/dist/'):
-            continue  # repository-root ignore rules
-        if name == 'test/artifacts.py' and token == b'/' + b'bin/sh':
-            continue  # fixture interpreter
-        return True
     return False
 
 
 def check_identity(name, data):
-    forbidden = (rb'(?:/(?:home|Users|root)/[^/\s]+/|BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})')
+    forbidden = (rb'(?:\x2f(?:home|Users|root)\x2f[^\x2f\s]+\x2f|BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[A-Z0-9]{16})')
     private = (b'explore' + b'2', b'host-' + b'app', b'layout17-' + b'center-fix', b'dora' + b'.com.mx')
     if name.startswith('/'):
         raise ValueError(f'non-public identity: {name}')

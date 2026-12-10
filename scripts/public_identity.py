@@ -672,9 +672,12 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
             i = atom[0] if atom else None
         return i+1 if i is not None and text.startswith(b'}', i) else None
 
-    def quoted_operand_end(i, level):
-        # Ignore only empty double-quoted fragments around one quoted atom.
+    def empty_quotes_end(i):
         while text.startswith(b'""', i): i += 2
+        return i
+
+    def quoted_operand_end(i, level):
+        i = empty_quotes_end(i)
         opening = i; quote = text[i:i+1]; i += 1
         if quote not in (b'"', b"'"): return None
         if quote == b'"' and text[i:i+1] in (b'+', b'-'): i += 1
@@ -695,9 +698,7 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
             if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
         if i is None or not text.startswith(quote, i): return None
         if quote == b"'" and view.raw(i)-view.raw(opening) != i-opening: return None
-        i += 1
-        while text.startswith(b'""', i): i += 2
-        return i
+        return empty_quotes_end(i+1)
 
     def expression(i, close, level):
         if level > 64: return None
@@ -711,6 +712,13 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
             bare_operand = operand_start == i and not update
             if update: i = ARITH_GAP.match(text, i+2).end()
             variable = False
+            # Strip empty fragments only at the edges of an expansion; its
+            # contents still go through the ordinary operand/nested-shell parse.
+            atom = empty_quotes_end(i)
+            expansion = (text.startswith((b'${', b'$(', b'`'), atom) or
+                         ARITH_PARAMETER.match(text, atom) or
+                         (text.startswith(b'$', atom) and ARITH_NAME.match(text, atom+1)))
+            if expansion: i = atom
             if text.startswith(b'$((', i):
                 i = expression(i+3, b'))', level+1)
             elif substitution and text.startswith(b'$(', i):
@@ -735,6 +743,7 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
                 i = var.end()
                 if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
             if i is None: return None
+            if expansion: i = empty_quotes_end(i)
             i = ARITH_GAP.match(text, i).end()
             if update and not variable: return None
             assignable = assignment_start and variable and bare_operand
@@ -836,7 +845,7 @@ FUNCTION_HEAD = re.compile(rb'(?:(?:function[ \t]+)?'+FUNC_NAME+EMPTY_ARGS+
 CASE_SUBJECT = re.compile(rb'case[ \t]+(?:\$?[\w-]+|"\$?[\w-]+"|\'[\w-]+\')(?=[ \t\n])')
 CASE_IN = re.compile(rb'in(?=[ \t\n(])')
 # Simple sets/ranges only: no path separators, expansions or nested classes.
-CASE_PATTERN = rb'(?:[\w*?.-]|\[!?[\w.-]+\])+'
+CASE_PATTERN = rb'''(?:(?:[\w*?.-]|\[!?[\w.-]+\])+|"[\w .-]*"|'[\w .-]*')'''
 CASE_ARM = re.compile(rb'\(?[ \t]*'+CASE_PATTERN+rb'(?:[ \t]*\|[ \t]*'+CASE_PATTERN+rb')*[ \t]*\)')
 CASE_END = re.compile(rb'esac(?=[ \t\n;&|)<>]|$)')
 CASE_TERMINATOR = re.compile(rb';(?:;&?|&)')

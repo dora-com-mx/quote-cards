@@ -1105,6 +1105,33 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_semicolon_query_fields(self):
+        url = b'https://example.test/a'
+        dest = bytes([47])+b'docs/top'
+        query = url+b'?x=1;next='+dest+b'#frag'
+        root = bytes([47])+b'notes'
+        cases = []
+        for value, rejected in ((query, False), (query+b' '+root, True),
+                                (query+b' docs/notes', False),
+                                (url+b'?x=1;y=;next='+dest, False),
+                                (url+b';'+root, True), (url+b'?x=1;'+root, True),
+                                (url+b'?x=1;docs/notes', False),
+                                (url+b';next='+root, True),
+                                (query+b'?x;next='+root, True)):
+            attr = b'<a href="'+value+b'">guide</a>'
+            bodies = [attr]
+            for script in (b"printf %s '"+value+b"'", b'# See '+value,
+                           b"cat <<'END'\n"+attr+b'\nEND'):
+                subprocess.run(['bash','-n'], input=script, check=True)
+                bodies.append(b'```bash\n'+script+b'\n```')
+            cases.extend(('sample.md', body, body, rejected) for body in bodies)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_literal_html_text_nodes(self):
         cases = []
         link = b'<a href="https://[::1]/a(b)/c?key=/value&amp;next=/other">'

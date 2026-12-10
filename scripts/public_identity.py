@@ -201,6 +201,7 @@ def literal_prose(text, name):
 
 
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
+QUERY_PARAMETER = re.compile(rb'[A-Za-z0-9._~%-]+=')
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
 
@@ -224,8 +225,18 @@ def shell_literal_path(value, name):
             # Keep URL paths, query assignments and balanced parentheses, but
             # resume field scanning at adjacent prose separators.
             depth = 0
-            while i < len(value) and value[i] not in SPACE + QUOTES + b'<>|;,[]':
-                if value[i] == 40: depth += 1
+            in_query = in_fragment = False
+            while i < len(value) and value[i] not in SPACE + QUOTES + b'<>|,[]':
+                c = value[i]
+                if c == ord('#'):
+                    in_fragment = True
+                    in_query = False
+                elif c == ord('?') and not in_fragment:
+                    in_query = True
+                elif c == ord(';'):
+                    # Only a named query assignment extends the URL field.
+                    if not in_query or not QUERY_PARAMETER.match(value, i+1): break
+                if c == 40: depth += 1
                 elif value[i] == 41:
                     if not depth: break
                     depth -= 1

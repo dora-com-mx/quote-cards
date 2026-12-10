@@ -591,7 +591,8 @@ def arithmetic_end(text, start, depth):
                 end = text.find(quote, i+1)
                 if end < 0: return None
                 value, end = text[i+1:end], end+1
-            number = ARITH_NUMBER.fullmatch(value)
+            # A quoted sign is part of the numeric atom, not a free word.
+            number = ARITH_NUMBER.fullmatch(value, int(value[:1] in (b'+', b'-')))
         else:
             number = ARITH_NUMBER.match(text, i)
             end = number.end() if number else None
@@ -617,8 +618,24 @@ def arithmetic_end(text, start, depth):
         i += 1
         if text.startswith(b'${', i): i = braced_end(i, level+1)
         elif text.startswith(b'$((', i): i = expression(i+3, b'))', level+1)
-        else: i = number_end(i)
+        else:
+            if text[i:i+1] in (b'+', b'-'): i += 1
+            i = number_end(i)
         return i+1 if i is not None and text.startswith(b'}', i) else None
+
+    def quoted_ref_end(i, level):
+        # Match exactly one reference, never an arbitrary quoted expression.
+        quote = text[i:i+1]; i += 1
+        if text.startswith(b'${', i):
+            i = braced_end(i, level+1)
+        elif parameter := ARITH_PARAMETER.match(text, i):
+            i = parameter.end()
+        else:
+            var = ARITH_NAME.match(text, i+int(text.startswith(b'$', i)))
+            if not var: return None
+            i = var.end()
+            if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
+        return i+1 if i is not None and text.startswith(quote, i) else None
 
     def expression(i, close, level):
         if level > 64: return None
@@ -642,6 +659,8 @@ def arithmetic_end(text, start, depth):
                 i = parameter.end()
             elif (end := number_end(i)) is not None:
                 i = end
+            elif text[i:i+1] in (b'"', b"'"):
+                i = quoted_ref_end(i, level)
             else:
                 var = ARITH_NAME.match(text, i+int(text.startswith(b'$', i)))
                 if not var: return None
@@ -724,7 +743,7 @@ def parameter_path(text, i):
 
 
 def shell_block(text, name):
-    def frame(i, depth):
+    def frame(text, i, depth, *, close_paren=False):
         if depth > 64: raise ValueError('shell nesting')
         quote = None
         boundary = True
@@ -758,13 +777,26 @@ def shell_block(text, name):
             if quote != 39 and c == 36 and text[after:after+1] == b'(':
                 second = joined_at(text, after+1)
                 end = arithmetic_end(text, second+1, depth+1) if text.startswith(b'(', second) else None
-                i = end if end is not None else frame(after+1, depth+1)
+                i = end if end is not None else frame(text, after+1, depth+1, close_paren=True)
                 command.extend(b'x'); boundary = False; continue
+            if quote != 39 and c == 96:
+                # Remove one legacy substitution escape layer, then scan its
+                # command with independent quote/comment/redirection state.
+                body = bytearray(); i += 1
+                while i < len(text) and text[i] != 96:
+                    if text[i] == BS and i+1 < len(text):
+                        following = text[i+1]
+                        if following == 10: i += 2; continue
+                        if following in (36, 96, BS) or (quote == 34 and following == 34): i += 1
+                    body.append(text[i]); i += 1
+                if i == len(text): raise ValueError('open backtick')
+                frame(bytes(body), 0, depth+1)
+                command.extend(b'x'); boundary = False; i += 1; continue
             if c == BS and quote != 39 and i+1 < len(text):
                 if text[i+1] == 10:
                     i += 2; continue
                 command.extend(text[i:i+2]); i += 2; boundary = False; continue
-            if quote is None and depth:
+            if quote is None and close_paren:
                 if c == 40: parens += 1
                 if c == 41:
                     if not parens: flush(); return i+1
@@ -775,9 +807,9 @@ def shell_block(text, name):
             elif c in QUOTES[:2]: quote = c
             boundary = quote is None and c in b' \t\n<>|;&()'
             i += 1
-        if depth or quote: raise ValueError('open shell frame')
+        if close_paren or quote: raise ValueError('open shell frame')
         flush(); return i
-    try: frame(0, 0)
+    try: frame(text, 0, 0)
     except (ValueError, OverflowError): return True
     return False
 

@@ -575,6 +575,34 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_backtick_redirections_and_signed_quoted_division(self):
+        slash = bytes([47]); path = slash+b'private/notes'
+        cases = []
+        def add(cmd, bad):
+            subprocess.run(['bash','-n'], input=cmd, check=True)
+            body = b'```bash\n'+cmd+b'\n```'
+            cases.append(('sample.md', body, body, bad))
+        for target, bad in ((path, True), (b'docs/notes', False)):
+            for inner in (b'wc<'+target, b'wc <"'+target+b'"', b'wc 2>>'+target,
+                          b'echo $(wc<'+target+b')', br'echo \`wc<'+target+br'\`',
+                          b'echo ok # config: '+target+b'\n'):
+                add(b'printf "%s" "`'+inner+b'`"', bad)
+            add(b'echo `echo ok` # config: '+target, bad)
+        add(br'echo "literal \`tick"', False)
+        for operand, bad in ((b'${n:--2}', False), (b'${n:-+16#ff}', False),
+                             (b'${n:-"-2"}', False), (b'"$n"', False),
+                             (b'"${n}"', False), (b'"${a[i+1]}"', False),
+                             (b'"$1"', False), (b'"'+path+b'"', True),
+                             (b'"${n:-'+path+b'}"', True),
+                             (b'"${a[$(wc<'+path+b')]}"', True)):
+            add(b'n=2; printf "%s" "$(( 8 '+slash+b' '+operand+b' ))"', bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

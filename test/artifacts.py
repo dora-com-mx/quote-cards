@@ -258,6 +258,26 @@ class Archives(unittest.TestCase):
             for css in (b'other:1rem'+slash+b'1.5', b'font:1rem '+slash+b'opt',
                         b'font:1rem '+slash+b' 1.5 serif; background:url('+path+b')'):
                 add('css', b'css', b'.title { '+css+b' }', True)
+            comment = slash+b'* heading *'+slash
+            for gap in (b'', b' '):
+                sep = gap+slash+gap
+                for prop, reject in ((b'font:1rem'+sep+b'1.5 sans-serif', False),
+                        (b'aspect-ratio:16'+sep+b'9', False),
+                        (b'aspect-ratio:auto 1.5'+sep+b'1', False),
+                        (b'grid-column:1'+sep+b'3', False),
+                        (b'width:calc(100%'+sep+b'2)', False),
+                        (b'other:16'+sep+b'9', True),
+                        (b'aspect-ratio:16'+sep+b'9.svg', True),
+                        (b'--font:1rem'+sep+b'1.5 serif', True),
+                        (b'width:calc(100%'+sep+b'opt)', True),
+                        (b'aspect-ratio:16'+sep+b'9; background:url('+path+b')', True),
+                        (b'font:1rem'+sep+b'1.5 "'+path+b'"', True),
+                        (slash+b'* copy '+path+b' *'+slash+b' aspect-ratio:16'+sep+b'9', True)):
+                    decl = comment+b' '+prop+b';'
+                    sheet = b'.title { '+decl+b' }'
+                    add('css', b'css', sheet, reject)
+                    add('html', b'html', b'<style>'+sheet+b'</style>', reject)
+                    add('html', b'html', b"<i style='"+decl+b"'>Text</i>", reject)
             for filename, source, data, rejected in cases:
                 with self.subTest(data=source, filename=filename, boundary='source'):
                     (checkout/filename).write_bytes(source)

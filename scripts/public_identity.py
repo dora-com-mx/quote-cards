@@ -233,6 +233,10 @@ GRID = re.compile(rb'\bgrid-(?:column|row|area):\s*-?\d+(?:\s*\x2f\s*-?\d+)+')
 FONT = re.compile(rb'font\s*:\s*(?:(?:normal|italic|oblique|small-caps|bold(?:er)?|lighter|[1-9]00)\s+)*'
                   rb'(?:\d*\.?\d+(?:[a-z]+|%)|medium|small|large)\s*\x2f\s*'
                   rb'(?:normal|\d*\.?\d+(?:[a-z]+|%)?)(?=\s)', re.I)
+CSS_NUMBER = rb'[+]?(?:[0-9]*\.[0-9]+|[0-9]+)(?:e[+-]?[0-9]+)?'
+ASPECT = re.compile(rb'aspect-ratio\s*:\s*(?:auto\s+)?' + CSS_NUMBER + rb'\s*\x2f\s*' + CSS_NUMBER
+                    + rb'(?=\s|[;}!]|\x2f\*|$)', re.I)
+CALC = re.compile(rb'calc\(\s*-?' + CSS_NUMBER + rb'(?:[a-z]+|%)?\s*\x2f\s*' + CSS_NUMBER + rb'\s*\)', re.I)
 FORMULA = re.compile(rb'\btotal \x2f \(subsequent_payments \+ 1\)')
 
 
@@ -307,6 +311,7 @@ def template_parts(text, start):
 def code(text, name, css=False):
     i = 0
     operand = True
+    declaration_start = True
     while i < len(text):
         c = text[i]
         if c in SPACE:
@@ -317,6 +322,18 @@ def code(text, name, css=False):
             if end < 0: end = len(text)
             if prose(FORMULA.sub(b'x', text[i+2:end]), name): return True
             i = end + (2 if block else 1); continue
+        # Whitespace and scanned comments do not change declaration position.
+        if css:
+            at_property = declaration_start
+            declaration_start = c in b'{;'
+            if at_property:
+                declaration = FONT.match(text, i) or ASPECT.match(text, i) or GRID.match(text, i)
+                if declaration:
+                    i = declaration.end(); continue
+            if not i or text[i-1] in SPACE + b':(,+*':
+                calc = CALC.match(text, i)
+                if calc:
+                    i = calc.end(); continue
         if css and CSS_URL.match(text, i):
             try: value, i = css_url(text, i+4)
             except ValueError: return True
@@ -344,16 +361,7 @@ def code(text, name, css=False):
             separator = literal == S and (left.endswith((b'.split(', b'.startsWith(', b'+', b".replaceAll('~1',")) or right.startswith((b'+', b'.repeat(')))
             if not separator and not (literal == b' '+S+b' ' and left.endswith(b'.join(')) and semantic(literal, name): return True
             operand = False; i = end+1; continue
-        if css:
-            font = FONT.match(text, i)
-            if font:
-                before = i
-                while before and text[before-1] in SPACE: before -= 1
-                if not before or text[before-1] in b'{;':
-                    i = font.end(); continue
-            grid = GRID.match(text, i)
-            if grid:
-                i = grid.end(); continue
+
         ident = IDENT.match(text, i)
         if ident:
             operand = ident[0] in (b'return', b'throw', b'case'); i = ident.end(); continue

@@ -482,6 +482,66 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout,cases)
 
+    def test_parameter_fragments_and_arithmetic_operators(self):
+        slash = bytes([47]); path = slash+b'private/notes'; cont = bytes([92, 10])
+        cases = []
+        for word in (b"$'"+path+b"'", br"$'\x2fprivate/notes'", br"$'\057'private/notes",
+                     br"$'\u002F'private/notes", br"$'\U0000002f'private/notes",
+                     b"''"+cont+b"$''"+br"$'\x2f'private", b'"'+slash+b'"private',
+                     b'${y:-'+br"$'\057private'"+b'}', br"$'docs\057notes'",
+                     b"'docs'"+br"$'\057notes'", b'docs'+cont+br"$'\057notes'"):
+            expr = b'${x:-'+word+b'}'
+            cases.append((b'printf "%s" '+expr, b'docs' not in word))
+        for expr in (b'(3 > 2) DIV 1', b'i++ DIV 2', b'(1 ? 6 : 8) DIV 2',
+                     b'(i <= n && n >= 2 || i != n && i == 0) DIV 2',
+                     b'(--items[i << 1] + ++n - a[j]--) DIV 2',
+                     b'(i ? j ? 2 : 3 : k < n ? 4 : 5) DIV 2'):
+            cases.append((b'printf "%s" "$(( '+expr.replace(b'DIV',slash)+b' ))"', False))
+        cases.extend([(b'echo "$((i++ DIV 2))$(cat '+path+b')"'.replace(b'DIV',slash), True),
+                      (b'echo "$((i ? $(cat '+path+b') : 0))"', True),
+                      (b'echo $((cat '+path+b'); echo ok)', True)])
+        fixtures = []
+        for cmd, rejected in cases:
+            subprocess.run(['bash','-n'], input=cmd, check=True)
+            body = b'```bash\n'+cmd+b'\n```'
+            fixtures.append(('sample.md', body, body, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, fixtures)
+
+    def test_arithmetic_assignment_and_comma(self):
+        from public_identity import arithmetic_end
+        slash = bytes([47]); path = slash+b'private/notes'
+        for incomplete in (b'i =', b'i += , 2', b'i = 8,', b',i', b'i,,j',
+                           b'1 = 2', b'i + j = 2', b'++i = 2', b'i++ = 2', b'-i = 2'):
+            with self.subTest(incomplete=incomplete):
+                self.assertIsNone(arithmetic_end(incomplete+b'))', 0, 0))
+        def command(expr):
+            return b'printf "%s" "$(('+expr.replace(b'DIV', slash)+b'))"'
+        cases = [(command(b'i '+op+b' 8 DIV 2'), False) for op in
+                 (b'=', b'+=', b'-=', b'*=', b'DIV=', b'%=', b'<<=', b'>>=', b'&=', b'^=', b'|=')]
+        cases.extend([(command(b'i = 8, i DIV 2'), False),
+                      (command(b'a[i] = n = 8, (a[i] DIV= 2) DIV 2'), False),
+                      (command(b'i = $(cat '+path+b'), i DIV 2'), True),
+                      (command(b'i = 8, ${x:-'+path+b'}'), True),
+                      (command(b'i = 8, i DIV 2')+b' # config: '+path, True),
+                      (b'echo $((cat '+path+b'); echo ok)', True),
+                      (b"echo 'read "+path+b" after $((i = 8, i DIV 2))'", True)])
+        fixtures = []
+        for cmd, rejected in cases:
+            subprocess.run(['bash','-n'], input=cmd, check=True)
+            body = b'```bash\n'+cmd+b'\n```'
+            fixtures.append(('sample.md', body, body, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, fixtures)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

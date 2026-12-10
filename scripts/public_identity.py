@@ -559,15 +559,14 @@ def ansi_word(text, i):
         else: value.extend(m[0])
         i = m.end()
     if i == len(text): raise ValueError('open ANSI quote')
-    # Requote decoded bytes for the operand scanner; retain adjacent fragments.
-    raw = bytes(value).split(b'\0', 1)[0]
-    return b'"'+re.sub(rb'(["\\$`])', rb'\\\1', raw)+b'"', i+1
+    return bytes(value).split(b'\0', 1)[0], i+1
 
 
 ARITH_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
 ARITH_NUMBER = re.compile(rb'(?:([0-9]{1,2})#([0-9a-zA-Z@_]+)|0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
 ARITH_PARAMETER = re.compile(rb'\$(?:[0-9@*#?$!\-]|\{(?:[0-9]+|[@*#?$!\-])\})')
-ARITH_OPERATOR = re.compile(rb'\*\*|<<|>>|&&|\|\||[+*%&|^-]|\x2f')
+ARITH_ASSIGN = re.compile(rb'(?:<<|>>|[+*%&|^-]|\x2f)?=(?!=)')
+ARITH_OPERATOR = re.compile(rb'\*\*|<<|>>|&&|\|\||[<>!=]=|[<>+*%&|^-]|\x2f')
 ARITH_GAP = re.compile(rb'(?:[ \t\n]|\\\n)*')
 
 
@@ -575,10 +574,16 @@ def arithmetic_end(text, start, depth):
     """Recognize a complete static arithmetic expansion, never shell commands."""
     def expression(i, close, level):
         if level > 64: return None
+        assignment_start = True  # start of an expression, RHS, or comma item
         while True:
             i = ARITH_GAP.match(text, i).end()
-            while text[i:i+1] in (b'+', b'-', b'~', b'!'):
+            operand_start = i
+            while not text.startswith((b'++', b'--'), i) and text[i:i+1] in (b'+', b'-', b'~', b'!'):
                 i = ARITH_GAP.match(text, i+1).end()
+            update = text.startswith((b'++', b'--'), i)
+            bare_operand = operand_start == i and not update
+            if update: i = ARITH_GAP.match(text, i+2).end()
+            variable = False
             if text.startswith(b'$((', i):
                 i = expression(i+3, b'))', level+1)
             elif text.startswith(b'(', i):
@@ -598,6 +603,7 @@ def arithmetic_end(text, start, depth):
                     braced = text.startswith(b'${', i)
                     var = ARITH_NAME.match(text, i+(2 if braced else int(text.startswith(b'$', i))))
                     if not var: return None
+                    variable = var.start() == i
                     i = var.end()
                     if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
                     if i is None: return None
@@ -606,7 +612,23 @@ def arithmetic_end(text, start, depth):
                         i += 1
             if i is None: return None
             i = ARITH_GAP.match(text, i).end()
+            if update and not variable: return None
+            assignable = assignment_start and variable and bare_operand
+            if text.startswith((b'++', b'--'), i):
+                if update or not variable: return None
+                assignable = False
+                i = ARITH_GAP.match(text, i+2).end()
             if text.startswith(close, i): return i+len(close)
+            if text.startswith(b',', i):
+                assignment_start = True; i += 1; continue
+            if assignment := ARITH_ASSIGN.match(text, i):
+                if not assignable: return None
+                assignment_start = True; i = assignment.end(); continue
+            assignment_start = False
+            if text.startswith(b'?', i):
+                i = expression(i+1, b':', level+1)
+                if i is None: return None
+                continue  # require an operand in the false arm, too
             operator = ARITH_OPERATOR.match(text, i)
             if not operator: return None
             i = operator.end()
@@ -643,7 +665,20 @@ def parameter_path(text, i):
     if text.startswith(b':', i): i = joined_at(text, i+1)
     if text[i:i+1] not in (b'-', b'+', b'=', b'?'): return False
     i = joined_at(text, i+1)
-    while text[i:i+1] in (b'"', b"'"): i = joined_at(text, i+1)
+    # Only the first nonempty fragment determines whether the word is rooted.
+    # Leave nested expansions for the enclosing shell scanner to inspect.
+    while True:
+        after = joined_at(text, i+1)
+        if text.startswith(b'$', i) and text.startswith(b"'", after):
+            value, i = ansi_word(text, after+1)
+            if value: return value.startswith(S)
+            i = joined_at(text, i)
+        elif text[i:i+1] in (b'"', b"'"):
+            quote = text[i:i+1]
+            start = after if quote == b'"' else i+1
+            if not text.startswith(quote, start): return text.startswith(S, start)
+            i = joined_at(text, start+1)
+        else: break
     return text.startswith((S, bytes([BS])+S), i)
 
 
@@ -674,7 +709,9 @@ def shell_block(text, name):
                 raise ValueError('parameter word path')
             if quote is None and c == 36 and text[after:after+1] == b"'":
                 literal, i = ansi_word(text, after+1)
-                command.extend(literal); boundary = False; continue
+                # Requote decoded bytes; preserve adjacent word fragments.
+                command.extend(b'"'+re.sub(rb'(["\\$`])', rb'\\\1', literal)+b'"')
+                boundary = False; continue
             if quote != 39 and c == 36 and text[after:after+1] == b'(':
                 second = joined_at(text, after+1)
                 end = arithmetic_end(text, second+1, depth+1) if text.startswith(b'(', second) else None

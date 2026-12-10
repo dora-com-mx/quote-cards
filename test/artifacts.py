@@ -1101,6 +1101,28 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_literal_unicode_space_and_title_urls(self):
+        cases = []
+        url = b'https://example.test/a(b)/c'
+        query = b'https://example.test/a(b)/c?key=/value&amp;next=/other'
+        notes = [(b'<a title="See '+dest+b'">', False) for dest in (url, query)]
+        for path, rejected in ((bytes([47])+b'sample/notes', True), (b'docs/notes', False)):
+            notes.append((b'<a title="See '+url+b' '+path+b'">', rejected))
+            for space in (b'&#32;', b'&nbsp;', b'&#x2003;', '\u202f'.encode()):
+                notes.extend(((b'label'+space+path, rejected),
+                              (b'<a title="See '+query+space+path+b'">', rejected)))
+        for note, rejected in notes:
+            for script in (b'# '+note, b"cat <<'END'\n"+note+b'\nEND'):
+                subprocess.run(['bash','-n'], input=script, check=True)
+                body = b'```bash\n'+script+b'\n```'
+                cases.append(('sample.md', body, body, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_literal_word_and_attribute_boundaries(self):
         cases = []
         url = b'https://example.test/guide'

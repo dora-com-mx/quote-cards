@@ -178,11 +178,15 @@ def prose(text, name, *, shell_escapes=True):
     return prose_words(text, name, shell_escapes=shell_escapes)
 
 
-def literal_text_node(node, name):
-    # Decode once, after identifying markup. Quotes (raw or decoded) are
-    # field separators in literal text, never delimiters for another parser.
-    value = unentity(node)
-    return bool(WINDOWS.search(value)) or shell_literal_path(value, name)
+def literal_fields(value, name):
+    # Only decoded literal prose uses Unicode whitespace as a field boundary.
+    # Preserve all other bytes, including malformed UTF-8, and keep the Bash,
+    # CSS and JavaScript tokenizers on their original input.
+    if WINDOWS.search(value): return True
+    if not value.isascii():
+        text = value.decode('utf8', 'surrogateescape')
+        value = re.sub(r'[^\S\x00-\x7f]', ' ', text).encode('utf8', 'surrogateescape')
+    return shell_literal_path(value, name)
 
 
 def literal_prose(text, name):
@@ -191,16 +195,15 @@ def literal_prose(text, name):
         tag = html_tag(text, i)
         if not tag:
             i += 1; continue
-        if literal_text_node(text[start:i], name): return True
+        if literal_fields(unentity(text[start:i]), name): return True
         end, attrs = tag
         for key, a, b in attrs:
             value = unentity(text[a:b])
-            if WINDOWS.search(value): return True
             if key == b'style' or key.startswith(b'on'):
-                if code(value, name, css=key == b'style'): return True
-            elif shell_literal_path(value, name) or semantic(value, name): return True
+                if WINDOWS.search(value) or code(value, name, css=key == b'style'): return True
+            elif literal_fields(value, name): return True
         start = i = end
-    return literal_text_node(text[start:], name)
+    return literal_fields(unentity(text[start:]), name)
 
 
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'

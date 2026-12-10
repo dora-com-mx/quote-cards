@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tokenize
+from bisect import bisect_left, bisect_right
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -544,7 +545,7 @@ RAW_CLOSE = {tag: re.compile(b'<' + S + tag + rb'\s*>', re.I) for tag in (b'scri
 ANSI_ESCAPE = re.compile(re.escape(bytes([BS])) + rb'(?:x([\da-fA-F]{1,2})|([0-7]{1,3})|u([\da-fA-F]{1,4})|U([\da-fA-F]{1,8})|([\s\S]))')
 
 
-def ansi_word(text, i):
+def ansi_word(text, i, *, numeric=False):
     value = bytearray()
     while i < len(text) and text[i] != 39:
         m = ANSI_ESCAPE.match(text, i)
@@ -559,21 +560,49 @@ def ansi_word(text, i):
         else: value.extend(m[0])
         i = m.end()
     if i == len(text): raise ValueError('open ANSI quote')
+    if numeric and 0 in value: raise ValueError('NUL in numeric fragment')
     return bytes(value).split(b'\0', 1)[0], i+1
 
 
 ARITH_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
 ARITH_NUMBER = re.compile(rb'(?:([0-9]{1,2})#([0-9a-zA-Z@_]+)|0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
-# Capture the whole candidate, including physical line joins, before checking its base.
-ARITH_NUMBER_WORD = re.compile(rb'[0-9](?:[0-9a-zA-Z@_#]|\\\n)*')
+ARITH_DIGITS = re.compile(rb'[0-9a-zA-Z@_#]+')
 ARITH_REF = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[@*#?$!\-]')
 ARITH_PARAMETER = re.compile(rb'\$[0-9@*#?$!\-]')
 ARITH_ASSIGN = re.compile(rb'(?:<<|>>|[+*%&|^-]|\x2f)?=(?!=)')
 ARITH_OPERATOR = re.compile(rb'\*\*|<<|>>|&&|\|\||[<>!=]=|[<>+*%&|^-]|\x2f')
-ARITH_GAP = re.compile(rb'(?:[ \t\n]|\\\n)*')
+ARITH_GAP = re.compile(rb'[ \t\n]*')
+
+
+class ArithmeticView:
+    """Speculative joined bytes for arithmetic only; keep raw literal spans."""
+    def __init__(self, source):
+        self.source = source
+        self.raw_joins = []
+        self.logical_joins = []
+        parts = []; last = 0
+        # Consume backslash pairs so an escaped backslash cannot join a line.
+        for match in re.finditer(rb'\x5c[\x5c\n]', source):
+            if match[0][-1] != 10: continue
+            pos = match.start()
+            self.logical_joins.append(pos - 2*len(self.raw_joins))
+            self.raw_joins.append(pos)
+            parts.append(source[last:pos]); last = match.end()
+        self.text = b''.join(parts+[source[last:]]) if parts else source
+
+    def logical(self, pos):
+        return pos - 2*bisect_left(self.raw_joins, pos)
+
+    def raw(self, pos):
+        # Position of the next surviving byte, after any joins at this offset.
+        return pos + 2*bisect_right(self.logical_joins, pos)
 
 
 def arithmetic_end(text, start, depth):
+    return arithmetic_view_end(ArithmeticView(text), start, depth)
+
+
+def arithmetic_view_end(view, start, depth):
     """Exempt only complete arithmetic tokens through the matching double close.
 
     Atoms: integers (optionally quoted), names with arithmetic subscripts,
@@ -582,34 +611,38 @@ def arithmetic_end(text, start, depth):
     another such expansion, not arbitrary shell or an unparsed string.
     Anything outside this bounded grammar goes back to shell inspection.
     """
+    text = view.text
     def number_end(i):
-        start = i
-        if text.startswith((b'$"', b"$'"), i): i += 1
-        quote = text[i:i+1]
-        if quote in (b'"', b"'"):
-            if i != start and quote == b"'":
-                value, end = ansi_word(text, i+1)
+        # Quote removal can assemble one integer from adjacent fragments. Do
+        # not validate a prefix or treat an expansion as a numeric fragment.
+        value = bytearray()
+        while i < len(text):
+            if text.startswith((b'$"', b"$'"), i):
+                ansi = text[i+1] == 39; i += 1
             else:
+                ansi = False
+            quote = text[i:i+1]
+            if ansi:
+                fragment, raw_end = ansi_word(view.source, view.raw(i)+1, numeric=True)
+                i = view.logical(raw_end)
+            elif quote in (b'"', b"'"):
                 end = text.find(quote, i+1)
                 if end < 0: return None
-                value, end = text[i+1:end], end+1
-                if quote == b'"':
-                    # Join only the candidate value; end still indexes the source.
-                    value = value.replace(b'\\\n', b'')
-            # A quoted sign is part of the numeric atom, not a free word.
-            number = ARITH_NUMBER.fullmatch(value, int(value[:1] in (b'+', b'-')))
-        else:
-            word = ARITH_NUMBER_WORD.match(text, i)
-            if not word: return None
-            number = ARITH_NUMBER.fullmatch(word[0].replace(b'\\\n', b''))
-            end = word.end()  # Keep the caller's cursor in the original bytes.
+                fragment = (view.source[view.raw(i)+1:view.raw(end)] if quote == b"'"
+                            else text[i+1:end])
+                i = end+1
+            elif digits := ARITH_DIGITS.match(text, i):
+                fragment = digits[0]; i = digits.end()
+            else: break
+            value.extend(fragment)
+        number = ARITH_NUMBER.fullmatch(value, int(value[:1] in (b'+', b'-')))
         if not number: return None
         if number[1]:
             base = int(number[1]); digits = number[2]
             alphabet = b'0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_'
             if not 2 <= base <= 64: return None
             if any(c not in alphabet[:base] for c in (digits.lower() if base <= 36 else digits)): return None
-        return end
+        return i
 
     def braced_end(i, level):
         if level > 64: return None
@@ -632,7 +665,7 @@ def arithmetic_end(text, start, depth):
 
     def quoted_operand_end(i, level):
         # Consume exactly one reference or nested expansion, not a quoted word.
-        quote = text[i:i+1]; i += 1
+        opening = i; quote = text[i:i+1]; i += 1
         if quote == b'"' and text[i:i+1] in (b'+', b'-'): i += 1
         if quote == b'"' and text.startswith(b'$((', i):
             i = expression(i+3, b'))', level+1)
@@ -645,7 +678,9 @@ def arithmetic_end(text, start, depth):
             if not var: return None
             i = var.end()
             if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
-        return i+1 if i is not None and text.startswith(quote, i) else None
+        if i is None or not text.startswith(quote, i): return None
+        if quote == b"'" and view.raw(i)-view.raw(opening) != i-opening: return None
+        return i+1
 
     def expression(i, close, level):
         if level > 64: return None
@@ -699,7 +734,8 @@ def arithmetic_end(text, start, depth):
             operator = ARITH_OPERATOR.match(text, i)
             if not operator: return None
             i = operator.end()
-    return expression(start, b'))', depth)
+    end = expression(view.logical(start), b'))', depth)
+    return None if end is None else view.raw(end-1)+1
 
 
 def joined_at(text, i):
@@ -752,13 +788,24 @@ def parameter_path(text, i):
     return text.startswith((S, bytes([BS])+S), i)
 
 
+def continued_default(text, match):
+    start = match.start(); slash = match.end()-1
+    if start < 2 or text[start-2:start] != b'${' or not text.startswith(bytes([BS, 10]), slash): return False
+    op = joined_at(text, slash)
+    return text[op:op+1] in (b'-', b'+', b'=', b'?')
+
+
 def shell_block(text, name):
+    # Only a successfully parsed arithmetic span may consume a deferred drive
+    # prefix. Matches in comments, quoted literals and fallback commands stay.
+    pending = {m.start() for m in WINDOWS.finditer(text)}
     def frame(text, i, depth, *, close_paren=False):
         if depth > 64: raise ValueError('shell nesting')
         quote = None
         boundary = True
         parens = 0
         command = bytearray()
+        arithmetic = None
         def flush():
             if prose_words(bytes(command), name, shell=True): raise ValueError('command path')
             command.clear()
@@ -786,7 +833,13 @@ def shell_block(text, name):
                 boundary = False; continue
             if quote != 39 and c == 36 and text[after:after+1] == b'(':
                 second = joined_at(text, after+1)
-                end = arithmetic_end(text, second+1, depth+1) if text.startswith(b'(', second) else None
+                end = None
+                if text.startswith(b'(', second):
+                    if arithmetic is None: arithmetic = ArithmeticView(text)
+                    end = arithmetic_view_end(arithmetic, second+1, depth+1)
+                    if end is not None and pending and text is source:
+                        for match in WINDOWS.finditer(text, second+1, end):
+                            if continued_default(text, match): pending.discard(match.start())
                 i = end if end is not None else frame(text, after+1, depth+1, close_paren=True)
                 command.extend(b'x'); boundary = False; continue
             if quote != 39 and c == 96:
@@ -819,9 +872,10 @@ def shell_block(text, name):
             i += 1
         if close_paren or quote: raise ValueError('open shell frame')
         flush(); return i
+    source = text
     try: frame(text, 0, 0)
     except (ValueError, OverflowError): return True
-    return False
+    return bool(pending)
 
 def fenced(text, name, lang):
     if lang == b'json': return json_source(text, name)
@@ -837,11 +891,12 @@ def fenced(text, name, lang):
     return False
 
 
-def document(text, name, *, shell_escapes=True):
+def document(text, name, *, shell_escapes=True, deferred_windows=False):
     fence = None
     block = []
     for line in text.splitlines():
         body = line.strip()
+        if deferred_windows and fence not in (b'sh', b'shell', b'bash') and WINDOWS.search(line): return True
         if fence is not None:
             if body == b'```':
                 if fenced(b'\n'.join(block), name, fence): return True
@@ -862,7 +917,12 @@ def document(text, name, *, shell_escapes=True):
 
 @lru_cache(maxsize=128)
 def local_path(value, name):
-    if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
+    if b'file:'+S*2 in value.lower(): return True
+    deferred = False
+    for match in WINDOWS.finditer(value):
+        if (not continued_default(value, match) or not name or
+                name.endswith(('.json','.html','.htm','.py','.js','.mjs','.ts','.css'))): return True
+        deferred = True
     if not any(marker in value for marker in (S, bytes([BS]), b'&')): return False
     if name.endswith('.json'): return json_source(value, name)
     if name.endswith(('.html', '.htm')): return html_source(value, name)
@@ -870,7 +930,7 @@ def local_path(value, name):
     if name.endswith(('.js','.mjs','.ts','.css')): return code(value, name, name.endswith('.css'))
     if name == '.gitignore':
         value = b'\n'.join(line for line in value.splitlines() if line not in (S+b'artifacts/', S+b'packages/quote-cards-sdk/dist/'))
-    return document(value, name)
+    return document(value, name, deferred_windows=deferred)
 
 
 def check_identity(name, data):

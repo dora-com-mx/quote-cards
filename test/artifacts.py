@@ -672,6 +672,69 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, fixtures)
 
+    def test_colon_continuation_arithmetic_default(self):
+        join = bytes([92, 10]); slash = bytes([47]); drive = b'C:'+bytes([92])+b'notes'
+        def command(operand):
+            return b'printf "%s" "$((8 '+slash+b' '+operand+b'))"'
+        exact = command(b'${n:'+join+b'-2}')
+        fixtures = []
+        def add(script, rejected=False, lang=b'bash'):
+            if lang == b'bash': subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```'+lang+b'\n'+script+b'\n```'
+            fixtures.append(('sample.md', body, body, rejected))
+        add(exact)
+        add(command(b'${n'+join+b':-2}')+b'\n'+command(b'${n:-'+join+b'2}'))
+        add(exact+b' # config: docs/notes')
+        add(b'printf "%s" "${num:-docs/notes}"')
+        for path in (drive, b'D:'+slash+b'notes', bytes([92,92])+b'host'+bytes([92])+b'share', slash+b'private/notes'):
+            add(exact+b' # config: '+path, True)
+        add(command(b'${n:'+join+b'-'+drive+b'}'), True)
+        add(command(b'${n:'+join+b'-'+slash+b'private/notes}'), True)
+        add(exact+b' # ${n:'+join+b'-2}', True)
+        add(b"printf '%s' '"+exact+b"'", True)
+        add(command(b'${n:'+join+b'-2}')+b' >'+slash+b'private/notes', True)
+        add(exact, True, b'text')
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, fixtures)
+
+    def test_logical_arithmetic_tokens(self):
+        from public_identity import arithmetic_end
+        join = bytes([92, 10]); slash = bytes([47]); path = slash+b'private/notes'
+        def command(operand):
+            return b'n=2; num=2; printf "%s" "$((8 '+slash+b' '+operand+b'))"'
+        exact = (b'"$'+join+b'n"', b'"-'+join+b'$n"', b'${n:-'+join+b'2}',
+                 b'(1 <'+join+b'< 2)', b'nu'+join+b'm', b'1"6#2"', b'$'+join+b'"16#2"')
+        cases = []
+        def add(script, rejected=False):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        for operand in exact: add(command(operand))
+        scripts = []
+        for token in (b'"-${num}"', b'${num:-16#ff}', b'(num<<2)', b'(num>>=1)',
+                      b'1"6"\'#\'2', b'0$"x"F', b'${num:-1"6#2"}', b'"$((1+2))"'):
+            for i in range(len(token)+1):
+                # A single-quoted fragment preserves its physical bytes.
+                if token[:i].count(b"'") % 2: continue
+                scripts.append(command(token[:i]+join+token[i:]))
+        add(b'\n'.join(scripts))
+        for suffix in (b' # config: '+path, b' >'+path): add(command(exact[-1])+suffix, True)
+        for operand in (b'${num:-'+join+path+b'}', b'1"$(wc<'+path+b')"', b'1"'+path+b'"'):
+            add(command(operand), True)
+        for operand in (b'2"#2"', b'0"xG"', b'1"6#2"foo', b"1'6"+join+b"#2'",
+                        b'1"$(printf 2)"', b"'nu"+join+b"m'", b'num'+bytes([92])+join+b'x'):
+            self.assertIsNone(arithmetic_end(operand+b'))', 0, 0), operand)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

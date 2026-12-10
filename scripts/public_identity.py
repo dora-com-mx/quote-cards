@@ -566,6 +566,8 @@ def ansi_word(text, i):
 
 ARITH_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
 ARITH_NUMBER = re.compile(rb'(?:([0-9]{1,2})#([0-9a-zA-Z@_]+)|0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
+ARITH_PARAMETER = re.compile(rb'\$(?:[0-9@*#?$!\-]|\{(?:[0-9]+|[@*#?$!\-])\})')
+ARITH_OPERATOR = re.compile(rb'\*\*|<<|>>|&&|\|\||[+*%&|^-]|\x2f')
 ARITH_GAP = re.compile(rb'(?:[ \t\n]|\\\n)*')
 
 
@@ -581,6 +583,8 @@ def arithmetic_end(text, start, depth):
                 i = expression(i+3, b'))', level+1)
             elif text.startswith(b'(', i):
                 i = expression(i+1, b')', level+1)
+            elif parameter := ARITH_PARAMETER.match(text, i):
+                i = parameter.end()
             else:
                 number = ARITH_NUMBER.match(text, i)
                 if number:
@@ -603,12 +607,44 @@ def arithmetic_end(text, start, depth):
             if i is None: return None
             i = ARITH_GAP.match(text, i).end()
             if text.startswith(close, i): return i+len(close)
-            if text[i:i+1] not in (b'+', b'-', b'*', S, b'%'): return None
-            i += 1
+            operator = ARITH_OPERATOR.match(text, i)
+            if not operator: return None
+            i = operator.end()
     return expression(start, b'))', depth)
 
 
-PARAM_WORD = re.compile(rb"\$\{(?:[A-Za-z_][A-Za-z_0-9]*|[0-9]+):?[-+=?][\"']?\x2f")
+def joined_at(text, i):
+    while text.startswith(b'\\\n', i): i += 2
+    return i
+
+
+def parameter_path(text, i):
+    """Inspect a parameter operator's word without skipping nested expansions."""
+    i = joined_at(text, i+1)  # after the opening brace
+    if text[i:i+1] in (b'!', b'#') and text[i+1:i+2].isalnum():
+        i = joined_at(text, i+1)
+    if text[i:i+1].isalnum() or text.startswith(b'_', i):
+        while text[i:i+1].isalnum() or text.startswith(b'_', i): i = joined_at(text, i+1)
+    elif text[i:i+1] in (b'@', b'*', b'#', b'?', b'$', b'!', b'-'):
+        i = joined_at(text, i+1)
+    else: return False
+    if text.startswith(b'[', i):
+        depth = 1; quote = None; i += 1
+        while depth:
+            if i >= len(text) or depth > 64: raise ValueError('parameter subscript')
+            c = text[i]; i += 1
+            if c == BS and quote != 39: i += 1
+            elif quote is not None:
+                if c == quote: quote = None
+            elif c in QUOTES[:2]: quote = c
+            elif c == 91: depth += 1
+            elif c == 93: depth -= 1
+        i = joined_at(text, i)
+    if text.startswith(b':', i): i = joined_at(text, i+1)
+    if text[i:i+1] not in (b'-', b'+', b'=', b'?'): return False
+    i = joined_at(text, i+1)
+    while text[i:i+1] in (b'"', b"'"): i = joined_at(text, i+1)
+    return text.startswith((S, bytes([BS])+S), i)
 
 
 def shell_block(text, name):
@@ -633,15 +669,14 @@ def shell_block(text, name):
             # Continuations may split the two bytes of a Bash opener.
             after = i+1
             if quote != 39 and c == 36:
-                while text.startswith(bytes([BS, 10]), after): after += 2
-            if quote != 39 and c == 36 and PARAM_WORD.match(text, i):
+                after = joined_at(text, after)
+            if quote != 39 and c == 36 and text.startswith(b'{', after) and parameter_path(text, after):
                 raise ValueError('parameter word path')
             if quote is None and c == 36 and text[after:after+1] == b"'":
                 literal, i = ansi_word(text, after+1)
                 command.extend(literal); boundary = False; continue
             if quote != 39 and c == 36 and text[after:after+1] == b'(':
-                second = after+1
-                while text.startswith(bytes([BS, 10]), second): second += 2
+                second = joined_at(text, after+1)
                 end = arithmetic_end(text, second+1, depth+1) if text.startswith(b'(', second) else None
                 i = end if end is not None else frame(after+1, depth+1)
                 command.extend(b'x'); boundary = False; continue

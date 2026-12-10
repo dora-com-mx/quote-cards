@@ -453,6 +453,35 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout,cases)
 
+    def test_shell_parameter_words_and_division(self):
+        path = bytes([47]) + b'private/notes'
+        cont = bytes([92, 10])
+        cases = []
+        for expr, rejected in (
+                (b'${x:-'+cont+path+b'}', True),
+                (b'${items[0]:-'+path+b'}', True),
+                (b'$(( $1 DIV 2 ))', False), (b'$(( 2 ** 3 DIV 2 ))', False),
+                (b'$(( (${12} << 1 | $#) DIV ($? ^ 2 & 7) ))', False),
+                (b'${x:'+cont+b'='+path+b'}', True),
+                (b'${items[idx[j]]:+'+path+b'}', True),
+                (br'${items[a\]b]:?'+path+b'}', True),
+                (b'${1-'+b'${items[0]:-'+path+b'}}', True),
+                (b'${x:-""'+path+b'}', True),
+                (b'${items[idx[j]]:-docs/notes}', False),
+                (b'${x:-'+cont+b'docs/notes}', False),
+                (b'$(( 2 ** $(cat '+path+b') DIV 2 ))', True)):
+            command = b'printf "%s" "'+expr.replace(b'DIV', bytes([47]))+b'"'
+            subprocess.run(['bash','-n'], input=command, check=True)
+            body = b'```bash\n'+command+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)
+            (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout,cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

@@ -198,11 +198,9 @@ def prose_words(text, name, *, shell_escapes=True, shell=False):
             if semantic(value, name): return True
             continue
         if w.context == 'url': continue
-        if any(c in SPACE for c in w.decoded):
-            # Whitespace inside a word survived quoting or escaping, even if
-            # its first fragment was unquoted. Rescan the joined operand as
-            # prose: that whitespace now splits words unless another, shorter
-            # layer of quoting or escaping is removed.
+        if (shell or w.context == 'quoted') and any(c in SPACE for c in w.decoded):
+            # In shell commands even an unquoted prefix can have a quoted
+            # suffix. Outside shell, don't reinterpret mixed words as commands.
             # Command substitution contributes a relative prefix to its suffix.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
             if prose_words(inside, name, shell_escapes=shell_escapes): return True
@@ -468,6 +466,11 @@ def code(text, name, css=False):
             literal = text[i+1:end]
             try: literal = decode_literal(literal, css)
             except ValueError: return True
+            if css and any(q in literal for q in QUOTES[:2]):
+                # A decoded quote is data: it must not hide a later path.
+                # A standalone slash-star in a label is just punctuation.
+                for part in literal.split():
+                    if part.startswith(S) and part != S+b'*' and semantic(part, name): return True
             left = text[max(0,i-24):i].rstrip(); right = text[end+1:end+24].lstrip()
             separator = literal == S and (left.endswith((b'.split(', b'.startsWith(', b'+', b".replaceAll('~1',")) or right.startswith((b'+', b'.repeat(')))
             if not separator and not (literal == b' '+S+b' ' and left.endswith(b'.join(')) and semantic(literal, name): return True

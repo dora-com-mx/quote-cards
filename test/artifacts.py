@@ -225,7 +225,8 @@ class Archives(unittest.TestCase):
             add('py', b'python', b'p = f"{user}'+slash+b'guide"', False)
             add('py', b'python', b'p = f"'+esc+b'x2f{user}"', True)
             add('md', b'', b'cat "'+url+b'"?next='+slash+b'reports', False)
-            add('md', b'', b"```sh\ncat pre'word "+path+b"'\n```", False)
+            for target, reject in ((path, True), (b'docs/readme', False)):
+                add('md', b'', b"```sh\ncat pre'word "+target+b"'\n```", reject)
             for broken in (esc+b'xZ0', esc+b'u{110000}', esc+b'u12'):
                 add('js', b'js', b'const p = "'+broken+b'";', True)
             add('js', b'js', b'const p = `ok${pick({p:"'+esc+b'x2freport"})}`;', True)
@@ -297,7 +298,10 @@ class Archives(unittest.TestCase):
                     (b'background:url('+slash+b'*logo*'+slash+b')', True),
                     (b'background:url(assets'+slash+b'*logo*'+slash+b'logo.svg)', False),
                     (b'background:url("assets'+slash+b'*logo*'+slash+b'logo.svg")', False),
+                    # Both follow an escaped quote: only the actual path is private.
                     (b'content:"label'+esc+b'" '+slash+b'*";aspect-ratio:16'+note+slash+b'9', False),
+                    (b'content:"label'+esc+b'" '+path+b'";aspect-ratio:16'+note+slash+b'9', True),
+                    (b'content:"label'+esc+b'" assets'+slash+b'*";aspect-ratio:16'+note+slash+b'9', False),
                     (b'background:url("'+esc+b'2f '+b'*logo*'+slash+b'logo.svg")', True),
                     (b'width:calc(100%'+note+slash+b'2);background:url('+path+b')', True)):
                 decl = prop+b';'
@@ -313,8 +317,10 @@ class Archives(unittest.TestCase):
                         (b"# read '"+path+b"'", True),
                         (b"echo 'prefix # note'", False),
                         (b'echo "prefix # '+path+b'"; cat '+path, True),
-                        (b"echo prefix#'word "+path+b"'", False),
-                        (b"echo "+esc+b"#'word "+path+b"'", False)):
+                        (b"echo prefix#'word "+path+b"'", True),
+                        (b"echo prefix#'word docs/readme'", False),
+                        (b"echo "+esc+b"#'word "+path+b"'", True),
+                        (b"echo "+esc+b"#'word docs/readme'", False)):
                     add('md', b'', b'```'+lang+b'\n'+line+b'\n```', reject)
             for expr, reject in ((b'var(--card-width) '+note+b' '+slash+b' 2', False),
                     (b'(100% - 1rem) '+slash+b' 2', False),
@@ -345,10 +351,12 @@ class Archives(unittest.TestCase):
                         (closing + b' # config is ' + path, True),
                         (closing + b' # config is docs/readme', False),
                         (closing + b"#'literal " + path + b"'", True),  # quoted example policy
-                        (closing.replace(b'echo ', b'echo prefix') + b"#'literal " + path + b"'", False),
+                        (closing.replace(b'echo ', b'echo prefix') + b"#'literal " + path + b"'", True),
+                        (closing.replace(b'echo ', b'echo prefix') + b"#'literal docs/readme'", False),
                         (closing + b';# config is ' + path, True),
                         (b'echo ' + continuation + b"# renderer's config is " + path, True),
-                        (b'echo prefix' + continuation + b"#'literal " + path + b"'", False)):
+                        (b'echo prefix' + continuation + b"#'literal " + path + b"'", True),
+                        (b'echo prefix' + continuation + b"#'literal docs/readme'", False)):
                     data = b'```' + lang + newline + command + b'\n```'
                     cases.append(('sample.md', data, data, reject))
         for prop, extra, reject in (

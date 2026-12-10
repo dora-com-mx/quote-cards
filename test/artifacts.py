@@ -1045,6 +1045,29 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_decoded_shell_word_unicode_fields(self):
+        cases = []
+        def add(word, rejected):
+            script = b'printf %s '+word
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        url = b'https://example.test/a(b)/c?key=/value'
+        for sep in ('\u202f', '\u00a0', '\u2003'):
+            space = sep.encode()
+            for dest, bad in ((bytes([47])+b'sample/notes', True), (b'docs/notes', False)):
+                add(b"cap'"+space+dest+b"'", bad)
+                add(b"'"+url+b"'\""+space+dest+b'"', bad)
+        # Neither a non-space code point nor an invalid UTF-8 byte is a boundary.
+        for other in ('\u200b'.encode(), b'\xff'):
+            add(b"cap'"+other+bytes([47])+b"sample/notes'", False)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_shell_word_quoted_suffix(self):
         cases = []
         for dest, rejected in ((bytes([47])+b'example', True), (b'docs/example', False)):

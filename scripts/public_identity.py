@@ -179,13 +179,7 @@ def prose(text, name, *, shell_escapes=True):
 
 
 def literal_fields(value, name):
-    # Only decoded literal prose uses Unicode whitespace as a field boundary.
-    # Preserve all other bytes, including malformed UTF-8, and keep the Bash,
-    # CSS and JavaScript tokenizers on their original input.
     if WINDOWS.search(value): return True
-    if not value.isascii():
-        text = value.decode('utf8', 'surrogateescape')
-        value = re.sub(r'[^\S\x00-\x7f]', ' ', text).encode('utf8', 'surrogateescape')
     return shell_literal_path(value, name)
 
 
@@ -211,6 +205,11 @@ BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
 
 def shell_literal_path(value, name):
+    # Normalize field boundaries only after decoding the literal, never in the
+    # shell tokenizer. Surrogate escapes round-trip malformed input unchanged.
+    if not value.isascii():
+        text = value.decode('utf8', 'surrogateescape')
+        value = re.sub(r'[^\S\x00-\x7f]', ' ', text).encode('utf8', 'surrogateescape')
     if b'file:'+S*2 in value.lower(): return True
     i = 0
     while i < len(value):

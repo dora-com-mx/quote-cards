@@ -131,7 +131,7 @@ def words(text, *, shell_escapes=True, shell=False, operands=False, bare_prose=F
     while i < len(text):
         start = i
         c = text[i]
-        if not operands and c == 60:
+        if not operands and not bare_prose and c == 60:
             tag = html_tag(text, i)
             if tag:
                 i, values = tag
@@ -146,13 +146,13 @@ def words(text, *, shell_escapes=True, shell=False, operands=False, bare_prose=F
         # Quotation does not end a shell word. Consume any adjacent suffix
         # before deciding whether this is one URL or two operands.
         join_url = (end is not None and end < len(text) and (
-            c in QUOTES[:2] and text[end] not in BREAK or not prefix and text[end] in QUOTES[:2]))
+            c in QUOTES[:2] and text[end] not in BREAK or not prefix and not bare_prose and text[end] in QUOTES[:2]))
         if end and not join_url:
             yield Word(start, end, text[start:end], 'url')
             i = end
-            if bare_prose and not prefix and text.startswith(b']', i) and not text.startswith(b'](', i): i += 1
             continue
         punctuation = b'' if operands else b'=:[,`'
+        if bare_prose: punctuation += b']'
         if c in BREAK + punctuation:
             i += 1
             continue
@@ -191,6 +191,12 @@ def semantic(value, name):
 def prose(text, name, *, shell_escapes=True, bare_prose=False):
     if S not in text and b'&' not in text and bytes([BS]) not in text:
         return False
+    if bare_prose:
+        def node(value, name):
+            value = normalize_field_space(value)
+            return (b'file:'+S*2 in value.lower() or
+                    prose_words(value, name, shell_escapes=shell_escapes, bare_prose=True))
+        return scan_prose_nodes(text, name, node)
     # Decode text nodes separately: references cannot manufacture markup or
     # quote delimiters in an already parsed attribute.
     if b'&' in text:
@@ -213,12 +219,17 @@ def literal_fields(value, name):
 
 
 def literal_prose(text, name):
+    return scan_prose_nodes(text, name, literal_fields)
+
+
+def scan_prose_nodes(text, name, scan_node):
+    """Split raw markup first, then inspect each decoded node or attribute once."""
     start = i = 0
     while (i := text.find(b'<', i)) >= 0:
         tag = html_tag(text, i)
         if not tag:
             i += 1; continue
-        if literal_fields(unentity(text[start:i]), name): return True
+        if scan_node(unentity(text[start:i]), name): return True
         end, attrs = tag
         for key, a, b in attrs:
             value = unentity(text[a:b])
@@ -226,7 +237,7 @@ def literal_prose(text, name):
                 if WINDOWS.search(value) or code(value, name, css=key == b'style'): return True
             elif literal_fields(value, name): return True
         start = i = end
-    return literal_fields(unentity(text[start:]), name)
+    return scan_node(unentity(text[start:]), name)
 
 
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
@@ -234,12 +245,17 @@ QUERY_PARAMETER = re.compile(rb'[A-Za-z0-9._~%-]+=')
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
 
-def shell_literal_path(value, name):
+def normalize_field_space(value):
     # Normalize field boundaries only after decoding the literal, never in the
     # shell tokenizer. Surrogate escapes round-trip malformed input unchanged.
     if not value.isascii():
         text = value.decode('utf8', 'surrogateescape')
         value = re.sub(r'[^\S\x00-\x7f]', ' ', text).encode('utf8', 'surrogateescape')
+    return value
+
+
+def shell_literal_path(value, name):
+    value = normalize_field_space(value)
     if b'file:'+S*2 in value.lower(): return True
     i = 0
     while i < len(value):

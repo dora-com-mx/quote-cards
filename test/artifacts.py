@@ -195,7 +195,7 @@ class Archives(unittest.TestCase):
                 base = b'cat '+quoted+url+quoted
                 for suffix in (slash+b'relative', quoted+slash+b'nested'+quoted, esc+slash+b'tail'):
                     add('md', b'', base+suffix, False)
-                add('md', b'', b'cat '+url+quoted+slash+b'nested'+quoted, False)
+                add('md', b'', b'cat '+url+quoted+slash+b'nested'+quoted, True)
                 for op in (b';', b'|', b'&&', b'>'):
                     add('md', b'', base+op+path, True)
                 add('md', b'', b'cat '+quoted+path+quoted+b'suffix', True)
@@ -1218,6 +1218,29 @@ class Archives(unittest.TestCase):
                 tag = b'<a title="'+prefix+url+separator+dest+b'">guide</a>'
                 cases.extend([('sample.html', tag, tag, rejected),
                               ('sample.md', b'Inline: '+tag, b'Inline: '+tag, rejected)])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
+    def test_bare_markdown_url_fields(self):
+        url = b'https://example.test/a'
+        cases = []
+        for prefix in (b'', b'See '):
+            def add(tail, bad):
+                body = prefix+url+tail
+                cases.append(('sample.md', body, body, bad))
+            for path, bad in ((bytes([47])+b'private/notes', True), (b'docs/notes', False)):
+                for sep in (b' ', '\u00a0'.encode(), '\u2003'.encode(), b'&nbsp;', b'&#x202f;', b']]', b']]]'):
+                    add(sep+path, bad)
+                for quote in (b'"', b"'", b'&quot;'):
+                    add(quote+path+quote, bad)
+                # Decoded markup-looking text must not hide a field as a tag.
+                add(b' &lt;x '+path+b'&gt;', bad)
+            for sep in (b'&', b'&amp;', b'&#38;'):
+                add(b'?x=1'+sep+b'next='+bytes([47])+b'docs/top', False)
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp); (checkout/'scripts').mkdir()
             shutil.copyfile(ROOT/'package.json',checkout/'package.json')

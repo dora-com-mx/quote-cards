@@ -366,6 +366,47 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename, checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_shell_frames_and_css_escapes(self):
+        path = bytes([47]) + b'release-notes.txt'
+        ansi = br"printf '%s' $'it\'s'"
+        sub = b'''echo prefix"$(printf '%s' "it's fine")"'''
+        cases = []
+        for command in (ansi, sub, b'echo "$(echo "$(echo "it\'s")")"',
+                        b'echo "$( (echo ")") )"', ansi + b'\\\n',
+                        sub + b';', ansi.replace(b"$'", b'$' + bytes([92,10]) + b"'"),
+                        sub.replace(b'$(', b'$' + bytes([92,10]) + b'('), b'echo "$(echo "first\nsecond")"'):
+            for tail, bad in ((path, True), (b'docs/readme', False)):
+                data = b'```bash\n' + command + b' # config is ' + tail + b'\n```'
+                cases.append(('sample.md', data, data, bad))
+        for command, bad in ((b'echo "$(echo ok # ) renderer\'s config is '+path+b'\n)"', True),
+                            (b'echo prefix"$(cat '+path+b')"', True),
+                            (b'echo '+br"$'\x2f"+b"release-notes.txt'", True),
+                            (b'echo prefix'+br"$'\x2f"+b"release-notes.txt'", False),
+                            (sub+b"#'literal "+path+b"'", False),
+                            (b'echo prefix\\ #\'literal '+path+b"'", False)):
+            data = b'```bash\n'+command+b'\n```'
+            cases.append(('sample.md', data, data, bad))
+        for prop, extra, bad in ((br'--ancho-m\e1 ximo', b'', False),
+                                (br'--m\0000e1ximo', b'', False),
+                                (b'--m'+bytes([92])+'áximo'.encode(), b'', False),
+                                (br'--m\e1'+b'\nx', b'', False),
+                                (br'--m\2f secret', b'', True),
+                                (br'--m\e1 x'+path, b'', True),
+                                (br'--m\e1  x', b'', True),
+                                (br'--m\e1 x', b';background:url('+path+b')', True)):
+            decl = b'width:calc(var('+prop+b') '+bytes([47])+b' 2)'+extra
+            css = b'.card{'+decl+b'}'
+            for ext, body in [('css', css), ('html', b'<style>'+css+b'</style>'),
+                              ('html', b'<i style="'+decl+b'">ok</i>')]:
+                cases.append(('sample.'+ext, body, b'```'+ext.encode()+b'\n'+body+b'\n```', bad))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)
+            (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json', checkout/'package.json')
+            for filename in ('public_identity.py', 'artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename, checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

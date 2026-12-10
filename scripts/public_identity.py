@@ -238,7 +238,32 @@ ASPECT = re.compile(rb'aspect-ratio\s*:\s*(?:auto\s+)?' + CSS_NUMBER + rb'\s*\x2
                     + rb'(?=\s|[;}!]|\x2f\*|$)', re.I)
 MATH_START = re.compile(rb'(calc|min|max|clamp|var)\(', re.I)
 MATH_VALUE = re.compile(rb'-?' + CSS_NUMBER + rb'(?:[a-z]+|%)?', re.I)
-CUSTOM_PROPERTY = re.compile(rb'--[\w\x80-\xff-]+')
+NAME_RUN = re.compile(rb'[\w\x80-\xff-]+')
+
+
+def property_end(text, i):
+    if not text.startswith(b'--', i): return None
+    i += 2
+    start = i
+    while i < len(text):
+        run = NAME_RUN.match(text, i)
+        if run:
+            try: run[0].decode('utf-8')
+            except UnicodeDecodeError: return None
+            i = run.end(); continue
+        esc = CSS_ESCAPE.match(text, i)
+        if not esc: break
+        value = decode_literal(esc[0], css=True)
+        i = esc.end()
+        # A simple escape consumes one code point, not just its first byte.
+        if esc[2] and value[0:1] >= b'\x80':
+            while i < len(text) and 128 <= text[i] < 192:
+                value += text[i:i+1]; i += 1
+                if len(value) > 4: return None
+        if not NAME_RUN.fullmatch(value): return None
+        try: value.decode('utf-8')
+        except UnicodeDecodeError: return None
+    return i if i > start else None
 
 
 def calc_end(text, start):
@@ -258,12 +283,9 @@ def calc_end(text, start):
                 kind = func[1].lower() if func else b'group'
                 i = gap(func.end() if func else i+1)
                 if kind == b'var':
-                    prop = CUSTOM_PROPERTY.match(text, i)
-                    if not prop: return None
-                    # Keep byte offsets; only valid UTF-8 extends an ASCII name.
-                    try: prop[0].decode('utf-8')
-                    except UnicodeDecodeError: return None
-                    i = gap(prop.end())
+                    i = property_end(text, i)
+                    if i is None: return None
+                    i = gap(i)
                     if text[i:i+1] == b',': i = expression(i+1, depth+1)
                 else:
                     i = expression(i, depth+1)
@@ -514,38 +536,78 @@ def html_source(text, name):
 RAW_CLOSE = {tag: re.compile(b'<' + S + tag + rb'\s*>', re.I) for tag in (b'script', b'style')}
 
 
+ANSI_ESCAPE = re.compile(re.escape(bytes([BS])) + rb'(?:x([\da-fA-F]{1,2})|([0-7]{1,3})|u([\da-fA-F]{1,4})|U([\da-fA-F]{1,8})|([\s\S]))')
+
+
+def ansi_word(text, i):
+    value = bytearray()
+    while i < len(text) and text[i] != 39:
+        m = ANSI_ESCAPE.match(text, i)
+        if not m:
+            value.append(text[i]); i += 1; continue
+        hx, octal, u, wide, char = m.groups()
+        if hx or octal: value.append(int(hx or octal, 16 if hx else 8) % 256)
+        elif u or wide: value.extend(chr(int(u or wide, 16)).encode())
+        elif char in (b'"', b"'", bytes([BS])): value.extend(char)
+        elif char in b'abefnrtvE': value.append(dict(zip(b'abefnrtvE', (7,8,27,12,10,13,9,11,27)))[char[0]])
+        elif char == b'c': raise ValueError('unsupported control escape')
+        else: value.extend(m[0])
+        i = m.end()
+    if i == len(text): raise ValueError('open ANSI quote')
+    # Requote decoded bytes for the operand scanner; retain adjacent fragments.
+    raw = bytes(value).split(b'\0', 1)[0]
+    return b'"'+re.sub(rb'(["\\$`])', rb'\\\1', raw)+b'"', i+1
+
+
 def shell_block(text, name):
-    # Scan one fence: only unquoted newlines end commands. Keep comment
-    # prose separate, and remove continuations without starting a new word.
-    quote = None
-    boundary = True
-    command = bytearray()
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if quote is None and boundary and c == 35:
-            end = text.find(b'\n', i)
-            if end < 0: end = len(text)
-            if prose(text[i+1:end], name): return True
-            i = end
-            continue
-        if quote is None and c == 10:
-            if prose_words(bytes(command), name, shell=True): return True
-            command.clear(); boundary = True; i += 1
-            continue
-        if c == BS and quote != 39 and i+1 < len(text):
-            if text[i+1] == 10:
-                i += 2
-                continue
-            command.extend(text[i:i+2]); i += 2; boundary = False
-            continue
-        command.append(c)
-        if quote is not None:
-            if c == quote: quote = None
-        elif c in QUOTES[:2]: quote = c
-        boundary = quote is None and c in BREAK
-        i += 1
-    return prose_words(bytes(command), name, shell=True)
+    def frame(i, depth):
+        if depth > 64: raise ValueError('shell nesting')
+        quote = None
+        boundary = True
+        parens = 0
+        command = bytearray()
+        def flush():
+            if prose_words(bytes(command), name, shell=True): raise ValueError('command path')
+            command.clear()
+        while i < len(text):
+            c = text[i]
+            if quote is None and boundary and c == 35:
+                end = text.find(b'\n', i)
+                if end < 0: end = len(text)
+                if prose(text[i+1:end], name): raise ValueError('comment path')
+                i = end; continue
+            if quote is None and c == 10:
+                flush(); boundary = True; i += 1; continue
+            # Continuations may split the two bytes of a Bash opener.
+            after = i+1
+            if quote != 39 and c == 36:
+                while text.startswith(bytes([BS, 10]), after): after += 2
+            if quote is None and c == 36 and text[after:after+1] == b"'":
+                literal, i = ansi_word(text, after+1)
+                command.extend(literal); boundary = False; continue
+            if quote != 39 and c == 36 and text[after:after+1] == b'(':
+                i = frame(after+1, depth+1)
+                command.extend(b'x'); boundary = False; continue
+            if c == BS and quote != 39 and i+1 < len(text):
+                if text[i+1] == 10:
+                    i += 2; continue
+                command.extend(text[i:i+2]); i += 2; boundary = False; continue
+            if quote is None and depth:
+                if c == 40: parens += 1
+                if c == 41:
+                    if not parens: flush(); return i+1
+                    parens -= 1
+            command.append(c)
+            if quote is not None:
+                if c == quote: quote = None
+            elif c in QUOTES[:2]: quote = c
+            boundary = quote is None and c in b' \t\n<>|;&()'
+            i += 1
+        if depth or quote: raise ValueError('open shell frame')
+        flush(); return i
+    try: frame(0, 0)
+    except (ValueError, OverflowError): return True
+    return False
 
 def fenced(text, name, lang):
     if lang == b'json': return json_source(text, name)

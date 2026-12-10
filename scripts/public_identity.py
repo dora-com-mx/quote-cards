@@ -70,11 +70,39 @@ class Word(NamedTuple):
     context: str
 
 
-def url_end(text, start, closer):
+def url_field_end(text, i, *, prose_syntax=False):
+    # Brackets around an IP literal belong to the authority, not prose.
+    host = BRACKETED_HOST.match(text, i)
+    if host: i = host.end()
+    depth = 0
+    in_query = in_fragment = False
+    while i < len(text) and text[i] not in SPACE + QUOTES + b'<>|,[]':
+        c = text[i]
+        if prose_syntax and c == BS and i+1 < len(text) and text[i+1] not in SPACE:
+            i += 2; continue
+        if c == ord('#'):
+            in_fragment = True
+            in_query = False
+        elif c == ord('?') and not in_fragment:
+            in_query = True
+        elif c == ord(';') or (prose_syntax and c == ord('&')):
+            if not in_query or not QUERY_PARAMETER.match(text, i+1): break
+        if c == 40: depth += 1
+        elif c == 41:
+            if not depth: break
+            depth -= 1
+        i += 1
+    return i
+
+
+def url_end(text, start, closer, *, bare_prose=False):
     scheme = HTTP.match(text, start)
     if not scheme:
         return None
     i = scheme.end()
+    if bare_prose and closer is None:
+        end = url_field_end(text, i, prose_syntax=True)
+        return end if end > i else None
     depth = 0
     while i < len(text):
         c = text[i]
@@ -97,7 +125,7 @@ def url_end(text, start, closer):
     return i if closer is None and i > scheme.end() else None
 
 
-def words(text, *, shell_escapes=True, shell=False, operands=False):
+def words(text, *, shell_escapes=True, shell=False, operands=False, bare_prose=False):
     """Decode escapes while retaining boundaries for shell controls and assignments."""
     i = 0
     while i < len(text):
@@ -114,7 +142,7 @@ def words(text, *, shell_escapes=True, shell=False, operands=False):
         # Only the delimited destination is protected, never its following word.
         prefix = 2 if text.startswith(b'](', i) else 1 if c in QUOTES + b'<' else 0
         closer = (41 if prefix == 2 else 62 if c == 60 else c) if prefix else None
-        end = None if operands else url_end(text, i+prefix, closer)
+        end = None if operands else url_end(text, i+prefix, closer, bare_prose=bare_prose)
         # Quotation does not end a shell word. Consume any adjacent suffix
         # before deciding whether this is one URL or two operands.
         join_url = (end is not None and end < len(text) and (
@@ -122,6 +150,7 @@ def words(text, *, shell_escapes=True, shell=False, operands=False):
         if end and not join_url:
             yield Word(start, end, text[start:end], 'url')
             i = end
+            if bare_prose and not prefix and text.startswith(b']', i) and not text.startswith(b'](', i): i += 1
             continue
         punctuation = b'' if operands else b'=:[,`'
         if c in BREAK + punctuation:
@@ -159,7 +188,7 @@ def semantic(value, name):
     return prose_words(value, name, shell_escapes=False)
 
 
-def prose(text, name, *, shell_escapes=True):
+def prose(text, name, *, shell_escapes=True, bare_prose=False):
     if S not in text and b'&' not in text and bytes([BS]) not in text:
         return False
     # Decode text nodes separately: references cannot manufacture markup or
@@ -171,11 +200,11 @@ def prose(text, name, *, shell_escapes=True):
             if not tag:
                 i += 1; continue
             node = text[start:i]; decoded = unentity(node)
-            if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes): return True
+            if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes, bare_prose=bare_prose): return True
             i = start = tag[0]
         node = text[start:]; decoded = unentity(node)
-        if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes): return True
-    return prose_words(text, name, shell_escapes=shell_escapes)
+        if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes, bare_prose=bare_prose): return True
+    return prose_words(text, name, shell_escapes=shell_escapes, bare_prose=bare_prose)
 
 
 def literal_fields(value, name):
@@ -218,29 +247,7 @@ def shell_literal_path(value, name):
             i += 1; continue
         start = i
         if scheme := HTTP.match(value, i):
-            i = scheme.end()
-            # Brackets around an IP literal belong to the authority, not prose.
-            host = BRACKETED_HOST.match(value, i)
-            if host: i = host.end()
-            # Keep URL paths, query assignments and balanced parentheses, but
-            # resume field scanning at adjacent prose separators.
-            depth = 0
-            in_query = in_fragment = False
-            while i < len(value) and value[i] not in SPACE + QUOTES + b'<>|,[]':
-                c = value[i]
-                if c == ord('#'):
-                    in_fragment = True
-                    in_query = False
-                elif c == ord('?') and not in_fragment:
-                    in_query = True
-                elif c == ord(';'):
-                    # Only a named query assignment extends the URL field.
-                    if not in_query or not QUERY_PARAMETER.match(value, i+1): break
-                if c == 40: depth += 1
-                elif value[i] == 41:
-                    if not depth: break
-                    depth -= 1
-                i += 1
+            i = url_field_end(value, scheme.end())
             continue
         while i < len(value) and value[i] not in LITERAL_BREAK:
             i += 1
@@ -251,8 +258,8 @@ def shell_literal_path(value, name):
     return False
 
 
-def prose_words(text, name, *, shell_escapes=True, shell=False):
-    for w in words(text, shell_escapes=shell_escapes, shell=shell):
+def prose_words(text, name, *, shell_escapes=True, shell=False, bare_prose=False):
+    for w in words(text, shell_escapes=shell_escapes, shell=shell, bare_prose=bare_prose):
         if w.context == 'attribute':
             if literal_fields(w.decoded, name): return True
             continue
@@ -267,7 +274,7 @@ def prose_words(text, name, *, shell_escapes=True, shell=False):
         if not shell and w.context == 'quoted' and any(c in SPACE for c in w.decoded):
             # Preserve the existing quoted-prose interpretation outside shell.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
-            if prose_words(inside, name, shell_escapes=shell_escapes): return True
+            if prose_words(inside, name, shell_escapes=shell_escapes, bare_prose=bare_prose): return True
         if not w.decoded.startswith(S):
             continue
         if w.decoded in ROUTES.get(name, ()):
@@ -1119,7 +1126,7 @@ def fenced(text, name, lang):
         return shell_block(text, name)
     for line in text.splitlines():
 
-        if prose(line, name): return True
+        if prose(line, name, bare_prose=True): return True
     return False
 
 
@@ -1143,7 +1150,7 @@ def document(text, name, *, shell_escapes=True, deferred_windows=False):
             if python_source(body, name): return True
         elif body.startswith((b'grid-column:', b'grid-row:', b'grid-area:')) or re.match(rb'[.#][\w-]+\s*\{', body):
             if code(body, name, css=True): return True
-        elif prose(FORMULA.sub(b'x', body), name, shell_escapes=shell_escapes): return True
+        elif prose(FORMULA.sub(b'x', body), name, shell_escapes=shell_escapes, bare_prose=True): return True
     return fence is not None and fenced(b'\n'.join(block), name, fence)
 
 

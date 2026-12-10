@@ -1111,6 +1111,17 @@ class Archives(unittest.TestCase):
         query = url+b'?x=1;next='+dest+b'#frag'
         root = bytes([47])+b'notes'
         cases = []
+        for prefix in (b'', b'See '):
+            host = b'https://[::1]/a(b)/c'
+            for target in (query, host+b'?x=1;next='+dest+b'#frag'):
+                for link in (target, b'[guide]('+target+b')'):
+                    for suffix, bad in ((b'', False), (b' '+root, True), (b' docs/notes', False)):
+                        body = prefix+link+suffix
+                        cases.append(('sample.md', body, body, bad))
+            for separator in (b',', b'|', b'[', b']', b';', b'?x=1;', b'#frag?x;next='):
+                for path, bad in ((bytes([47])+b'private/notes', True), (b'docs/notes', False)):
+                    body = prefix+url+separator+path
+                    cases.append(('sample.md', body, body, bad))
         for value, rejected in ((query, False), (query+b' '+root, True),
                                 (query+b' docs/notes', False),
                                 (url+b'?x=1;y=;next='+dest, False),

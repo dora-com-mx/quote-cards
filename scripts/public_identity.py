@@ -673,8 +673,10 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
         return i+1 if i is not None and text.startswith(b'}', i) else None
 
     def quoted_operand_end(i, level):
-        # Consume exactly one reference or nested expansion, not a quoted word.
+        # Ignore only empty double-quoted fragments around one quoted atom.
+        while text.startswith(b'""', i): i += 2
         opening = i; quote = text[i:i+1]; i += 1
+        if quote not in (b'"', b"'"): return None
         if quote == b'"' and text[i:i+1] in (b'+', b'-'): i += 1
         if quote == b'"' and text.startswith(b'$((', i):
             i = expression(i+3, b'))', level+1)
@@ -693,7 +695,9 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
             if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
         if i is None or not text.startswith(quote, i): return None
         if quote == b"'" and view.raw(i)-view.raw(opening) != i-opening: return None
-        return i+1
+        i += 1
+        while text.startswith(b'""', i): i += 2
+        return i
 
     def expression(i, close, level):
         if level > 64: return None
@@ -826,11 +830,14 @@ COMMAND_PREFIX = re.compile(rb'(?:if|elif|then|else|while|until|do|time(?:[ \t]+
 FUNC_NAME = rb'[A-Za-z_][A-Za-z_0-9]*'
 EMPTY_ARGS = rb'[ \t]*\([ \t]*\)'
 FUNCTION_HEAD = re.compile(rb'(?:(?:function[ \t]+)?'+FUNC_NAME+EMPTY_ARGS+
-                           rb'|function[ \t]+'+FUNC_NAME+rb'(?=[ \t]))(?=[ \t]*(?:\{(?=[ \t\n]|$)|\(\())')
+                           rb'|function[ \t]+'+FUNC_NAME+rb'(?=[ \t]))(?=[ \t]*(?:\{(?=[ \t\n]|$)|\(\(|case[ \t]))')
 # Only simple subjects and literal/glob alternatives. Never skip arbitrary
 # shell words (which could contain paths, substitutions or redirections).
-CASE_HEAD = re.compile(rb'case[ \t]+(?:\$?[\w-]+|"\$?[\w-]+"|\'[\w-]+\')[ \t]+in(?=[ \t\n(])')
-CASE_ARM = re.compile(rb'\(?[ \t]*[\w*?.-]+(?:[ \t]*\|[ \t]*[\w*?.-]+)*[ \t]*\)')
+CASE_SUBJECT = re.compile(rb'case[ \t]+(?:\$?[\w-]+|"\$?[\w-]+"|\'[\w-]+\')(?=[ \t\n])')
+CASE_IN = re.compile(rb'in(?=[ \t\n(])')
+# Simple sets/ranges only: no path separators, expansions or nested classes.
+CASE_PATTERN = rb'(?:[\w*?.-]|\[!?[\w.-]+\])+'
+CASE_ARM = re.compile(rb'\(?[ \t]*'+CASE_PATTERN+rb'(?:[ \t]*\|[ \t]*'+CASE_PATTERN+rb')*[ \t]*\)')
 CASE_END = re.compile(rb'esac(?=[ \t\n;&|)<>]|$)')
 CASE_TERMINATOR = re.compile(rb';(?:;&?|&)')
 FOR_HEADER = re.compile(rb'for[ \t]*(?=\()')
@@ -850,6 +857,7 @@ def shell_block(text, name):
         has_ansi = False
         if view is None: view = ArithmeticView(text)
         heredocs = []
+        need_case_in = False  # let the ordinary comment/newline scanner run
         case_arms = []  # per shell frame; True only while expecting a pattern
         def flush():
             nonlocal has_ansi
@@ -914,6 +922,12 @@ def shell_block(text, name):
                     else: raise ValueError('open heredoc')
                 heredocs.clear(); continue
             header = None
+            if need_case_in and c not in b' \t' and not text.startswith(bytes([BS,10]), i):
+                marker = CASE_IN.match(view.text, view.logical(i))
+                if not marker: raise ValueError('missing case in')
+                if depth + len(case_arms) >= 64: raise ValueError('case nesting')
+                command.extend(marker[0]); i = view.raw(marker.end()); case_arms.append(True)
+                need_case_in = boundary = False; command_position = True; continue
             if (quote is None and case_arms and (case_arms[-1] or c in b';e') and
                     c not in b' \t' and not text.startswith(bytes([BS,10]), i)):
                 pos = view.logical(i)
@@ -930,11 +944,10 @@ def shell_block(text, name):
                     boundary = command_position = True; continue
             if quote is None and command_position and (c in b'!{' or ARITH_NAME.match(text, i)):
                 pos = view.logical(i)
-                case = CASE_HEAD.match(view.text, pos)
+                case = CASE_SUBJECT.match(view.text, pos)
                 if case:
-                    if depth + len(case_arms) >= 64: raise ValueError('case nesting')
-                    command.extend(case[0]); i = view.raw(case.end()); case_arms.append(True)
-                    boundary = False; continue
+                    command.extend(case[0]); i = view.raw(case.end()); need_case_in = True
+                    command_position = boundary = False; continue
                 prefix = COMMAND_PREFIX.match(view.text, pos) or FUNCTION_HEAD.match(view.text, pos)
                 if prefix:
                     command.extend(prefix[0]); i = view.raw(prefix.end()); boundary = False; continue
@@ -1003,7 +1016,7 @@ def shell_block(text, name):
             elif c in QUOTES[:2]: quote = c
             boundary = quote is None and c in b' \t\n<>|;&()'
             i += 1
-        if close_paren or quote or heredocs or case_arms: raise ValueError('open shell frame')
+        if close_paren or quote or heredocs or need_case_in or case_arms: raise ValueError('open shell frame')
         flush(); return i
     accepted = set()
     try: frame(text, 0, 0, accepted, range(len(text)))

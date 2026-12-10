@@ -901,6 +901,42 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_fragment_divisors_and_compound_headers(self):
+        path = bytes([47])+b'private/notes'; shift = b'(( n = 1 << 2 ))'
+        cases = []
+        def add(script, rejected=False):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        def outputs_four(script):
+            out = subprocess.run(['bash','--noprofile','--norc'], input=script,
+                                 check=True, capture_output=True)
+            self.assertEqual(out.stdout, b'4', script)
+        forms = (b'f() case x in x) BODY;; esac', b'function f case x in x) BODY;; esac',
+                 b'case x in [xy]) BODY;; esac', b'case x\nin x) BODY;; esac',
+                 b'case x # docs/demo\nin (z|[w-y]) BODY;; esac')
+        for form in forms:
+            script = form.replace(b'BODY', shift)
+            outputs_four(script + (b'\nf' if form.startswith(b'f') else b'') + b'\nprintf %s "$n"')
+            add(script+b' # docs/demo'); add(script+b' # '+path, True)
+            add(form.replace(b'BODY', shift+b' >'+path), True)
+            add(form.replace(b'BODY', b'printf %s '+path), True)
+        add(forms[-1].replace(b'docs/demo', path).replace(b'BODY', shift), True)
+        def division(atom): return b'n=2; printf %s "$((8 '+bytes([47])+b' '+atom+b'))"'
+        for atom in (b'"$n"""', b'"""$n"', b'"""${n}"""'):
+            script = division(atom); outputs_four(script)
+            add(script+b' # docs/demo'); add(script+b' >'+path, True)
+        add(division(b'"$n""'+path+b'"'), True)
+        add(division(b'"""${n:-'+path+b'}"""'), True)
+        add(b'case x in "'+path+b'") :;; esac', True)
+        add(b'f() case x in x) cat <<END\nnotes: '+path+b'\nEND\n;; esac', True)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

@@ -176,6 +176,14 @@ def prose(text, name, *, shell_escapes=True):
     return prose_words(text, name, shell_escapes=shell_escapes)
 
 
+def literal_prose(text, name):
+    # Keep the original view for quoted paths. Also check words independently:
+    # an inch mark in a comment or heredoc cannot quote the rest of the line.
+    if prose(text, name, shell_escapes=False): return True
+    separated = text.translate(bytes.maketrans(QUOTES, b'   '))
+    return separated != text and prose(separated, name, shell_escapes=False)
+
+
 def prose_words(text, name, *, shell_escapes=True, shell=False):
     for w in words(text, shell_escapes=shell_escapes, shell=shell):
         if WINDOWS.search(w.decoded): return True
@@ -904,7 +912,7 @@ def shell_block(text, name):
             if quote is None and boundary and c == 35:
                 end = text.find(b'\n', i)
                 if end < 0: end = len(text)
-                if prose(text[i+1:end], name): raise ValueError('comment path')
+                if literal_prose(text[i+1:end], name): raise ValueError('comment path')
                 i = end; continue
             if quote is None and c == 10:
                 flush(); boundary = command_position = True; i += 1
@@ -922,11 +930,7 @@ def shell_block(text, name):
                         # never exempt nested commands by treating them as literal prose.
                         if not quoted and any(mark in line for mark in (b'${', b'$(', b'`')):
                             raise ValueError('unsupported heredoc expansion')
-                        literal = bytes(line)
-                        # Quotes here are ordinary punctuation, not shell state.
-                        unquoted = literal.translate(bytes.maketrans(QUOTES, b'   '))
-                        if prose(literal, name, shell_escapes=False) or (unquoted != literal and
-                                prose(unquoted, name, shell_escapes=False)): raise ValueError('heredoc path')
+                        if literal_prose(bytes(line), name): raise ValueError('heredoc path')
                         line.clear()
                     else: raise ValueError('open heredoc')
                 heredocs.clear(); continue

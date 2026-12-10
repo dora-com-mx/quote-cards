@@ -971,6 +971,34 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_literal_shell_comment_paths(self):
+        cases = []
+        def add(script, rejected):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        slash = bytes([47]); backslash = bytes([92])
+        path = slash+b'private/notes'; relative = b'docs/notes'
+        comment = b'# display 12" tall; see DEST now'
+        for dest, bad in ((relative, False), (path, True),
+                          (br'docs\notes', False), (b'C:'+br'\private\notes', True),
+                          (br'server\share\notes', False), (backslash*2+br'server\share\notes', True)):
+            add(b'echo ok '+comment.replace(b'DEST', dest), bad)
+        for dest, bad in ((relative, False), (path, True)):
+            add(b'echo ok '+comment.replace(b'"', b'').replace(b'DEST', dest), bad)
+            for note in (b"# display 6' wide: DEST", b'# label` see DEST', b'# see DEST'):
+                add(note.replace(b'DEST', dest), bad)
+            for command in (b'echo "$(echo ok COMMENT\n)"', b'echo `echo ok COMMENT\n`'):
+                add(command.replace(b'COMMENT', comment.replace(b'DEST', dest)), bad)
+            # The inch mark belongs only to the comment, not the next command.
+            add(comment.replace(b'DEST', relative)+b'\nprintf %s "'+dest+b'"', bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

@@ -186,6 +186,42 @@ def literal_prose(text, name):
     return separated != text and prose(separated, name, shell_escapes=False)
 
 
+# Quotes delimit literal prose fields but never open a new quoting layer.
+LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
+BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
+
+
+def shell_literal_path(value, name):
+    if b'file:'+S*2 in value.lower(): return True
+    i = 0
+    while i < len(value):
+        if value[i] in LITERAL_BREAK:
+            i += 1; continue
+        start = i
+        if scheme := HTTP.match(value, i):
+            i = scheme.end()
+            # Brackets around an IP literal belong to the authority, not prose.
+            host = BRACKETED_HOST.match(value, i)
+            if host: i = host.end()
+            # Keep URL paths, query assignments and balanced parentheses, but
+            # resume field scanning at adjacent prose separators.
+            depth = 0
+            while i < len(value) and value[i] not in SPACE + QUOTES + b'<>|;,[]':
+                if value[i] == 40: depth += 1
+                elif value[i] == 41:
+                    if not depth: break
+                    depth -= 1
+                i += 1
+            continue
+        while i < len(value) and value[i] not in LITERAL_BREAK:
+            i += 1
+            # A scheme separator embedded in a joined word is not a root.
+            if (value.startswith(b':'+S*2, i) and
+                    value[max(start, i-5):i].lower().endswith((b'http', b'https'))): i += 3
+        if value[start:start+1] == S and value[start:i] not in ROUTES.get(name, ()): return True
+    return False
+
+
 def prose_words(text, name, *, shell_escapes=True, shell=False):
     for w in words(text, shell_escapes=shell_escapes, shell=shell):
         if WINDOWS.search(w.decoded): return True
@@ -202,9 +238,7 @@ def prose_words(text, name, *, shell_escapes=True, shell=False):
             # Shell syntax and nested substitutions have already been scanned.
             # Quotes and backslashes in the resulting word are literal bytes;
             # neither can join fields across decoded whitespace.
-            if b'file:'+S*2 in w.decoded.lower(): return True
-            if any(field.startswith(S) and field not in ROUTES.get(name, ())
-                   for field in w.decoded.split()): return True
+            if shell_literal_path(w.decoded, name): return True
         elif w.context == 'quoted' and any(c in SPACE for c in w.decoded):
             # Preserve the existing quoted-prose interpretation outside shell.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)

@@ -1077,6 +1077,19 @@ class Archives(unittest.TestCase):
                              b'''$(printf cap)'12" DEST' ''',
                              b"cap'" + b'https://example.test/a' + b'''" DEST' '''):
                 add(template.strip().replace(b'DEST', dest), bad)
+            for phrase in (b'see "DEST"', b'see (DEST)', b'see key=DEST',
+                           b'see [ref](DEST)', b'see key:DEST', b'see [DEST]',
+                           b'12" label=DEST', b'see `DEST`'):
+                add(b"'"+phrase.replace(b'DEST', dest)+b"'", bad)
+            for delim in (b'|', b';', b',', b'[', b']'):
+                add(b"'see https://example.test/a"+delim+dest+b"'", bad)
+        for url in (b'https://example.test/a(b)/c?key=/value&next=/other',
+                    b'https://[::1]/a/b?key=/value'):
+            add(b"'see "+url+b"'", False)
+        add(b"'see [ref](https://example.test/a?key=/value)'", False)
+        add(b"'see [ref](https://example.test/a(b)/c)="+slash+b"notes'", True)
+        add(b"'see cap"+b'https://example.test/a?key='+slash+b"notes'", True)
+        add(b"'see key=file:"+slash*3+b"notes'", True)
         for encoded, bad in ((br'\x43:\x5cnotes', True),
                              (br'\x5c\x5chost\x5cshare', True),
                              (br'docs\x5cnotes', False)):

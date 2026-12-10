@@ -603,6 +603,34 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_quoted_and_continued_arithmetic_operands(self):
+        from public_identity import arithmetic_end
+        join = bytes([92, 10]); slash = bytes([47]); path = slash+b'private/notes'
+        def command(operand):
+            return b'printf "%s" "$((8 '+slash+b' '+operand+b'))"'
+        split_base = b'1'+join+b'6#2'
+        commands = [(command(operand), False) for operand in (
+            b'"$((1+1))"', b'"+$1"', b'"-${items[i+1]}"', b'"-$((8 '+slash+b' 4))"',
+            split_base, b'16'+join+b'#f'+join+b'f', b'0'+join+b'xA', b'1'+join+b'2')]
+        commands.append((b'n=2; '+command(b'"-$n"'), False))
+        commands.extend((cmd, True) for cmd in (
+            command(split_base)+b' # config: '+path, command(split_base)+b' >'+path,
+            command(b'"-${n:-'+path+b'}"'), command(b'"$((1 + $(wc<'+path+b')))"'),
+            command(b'"-$n'+path+b'"')))
+        fixtures = []
+        for cmd, rejected in commands:
+            subprocess.run(['bash','-n'], input=cmd, check=True)
+            body = b'```bash\n'+cmd+b'\n```'
+            fixtures.append(('sample.md', body, body, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, fixtures)
+        for invalid in (b'2#1'+join+b'2', b'0x'+join+b'G', b'1'+join+b'foo'):
+            self.assertIsNone(arithmetic_end(invalid+b'))', 0, 0))
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

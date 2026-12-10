@@ -564,6 +564,8 @@ def ansi_word(text, i):
 
 ARITH_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
 ARITH_NUMBER = re.compile(rb'(?:([0-9]{1,2})#([0-9a-zA-Z@_]+)|0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
+# Capture the whole candidate, including physical line joins, before checking its base.
+ARITH_NUMBER_WORD = re.compile(rb'[0-9](?:[0-9a-zA-Z@_#]|\\\n)*')
 ARITH_REF = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[@*#?$!\-]')
 ARITH_PARAMETER = re.compile(rb'\$[0-9@*#?$!\-]')
 ARITH_ASSIGN = re.compile(rb'(?:<<|>>|[+*%&|^-]|\x2f)?=(?!=)')
@@ -594,8 +596,10 @@ def arithmetic_end(text, start, depth):
             # A quoted sign is part of the numeric atom, not a free word.
             number = ARITH_NUMBER.fullmatch(value, int(value[:1] in (b'+', b'-')))
         else:
-            number = ARITH_NUMBER.match(text, i)
-            end = number.end() if number else None
+            word = ARITH_NUMBER_WORD.match(text, i)
+            if not word: return None
+            number = ARITH_NUMBER.fullmatch(word[0].replace(b'\\\n', b''))
+            end = word.end()  # Keep the caller's cursor in the original bytes.
         if not number: return None
         if number[1]:
             base = int(number[1]); digits = number[2]
@@ -623,10 +627,13 @@ def arithmetic_end(text, start, depth):
             i = number_end(i)
         return i+1 if i is not None and text.startswith(b'}', i) else None
 
-    def quoted_ref_end(i, level):
-        # Match exactly one reference, never an arbitrary quoted expression.
+    def quoted_operand_end(i, level):
+        # Consume exactly one reference or nested expansion, not a quoted word.
         quote = text[i:i+1]; i += 1
-        if text.startswith(b'${', i):
+        if quote == b'"' and text[i:i+1] in (b'+', b'-'): i += 1
+        if quote == b'"' and text.startswith(b'$((', i):
+            i = expression(i+3, b'))', level+1)
+        elif text.startswith(b'${', i):
             i = braced_end(i, level+1)
         elif parameter := ARITH_PARAMETER.match(text, i):
             i = parameter.end()
@@ -660,7 +667,7 @@ def arithmetic_end(text, start, depth):
             elif (end := number_end(i)) is not None:
                 i = end
             elif text[i:i+1] in (b'"', b"'"):
-                i = quoted_ref_end(i, level)
+                i = quoted_operand_end(i, level)
             else:
                 var = ARITH_NAME.match(text, i+int(text.startswith(b'$', i)))
                 if not var: return None

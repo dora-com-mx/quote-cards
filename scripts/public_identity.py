@@ -593,6 +593,9 @@ def arithmetic_end(text, start, depth):
                 end = text.find(quote, i+1)
                 if end < 0: return None
                 value, end = text[i+1:end], end+1
+                if quote == b'"':
+                    # Join only the candidate value; end still indexes the source.
+                    value = value.replace(b'\\\n', b'')
             # A quoted sign is part of the numeric atom, not a free word.
             number = ARITH_NUMBER.fullmatch(value, int(value[:1] in (b'+', b'-')))
         else:

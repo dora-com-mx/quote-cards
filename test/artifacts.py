@@ -631,6 +631,47 @@ class Archives(unittest.TestCase):
         for invalid in (b'2#1'+join+b'2', b'0x'+join+b'G', b'1'+join+b'foo'):
             self.assertIsNone(arithmetic_end(invalid+b'))', 0, 0))
 
+    def test_quoted_continued_numeric_bases(self):
+        from public_identity import arithmetic_end
+        join = bytes([92, 10]); slash = bytes([47]); path = slash+b'private/notes'
+        def command(operand):
+            return b'printf "%s" "$((8 '+slash+b' '+operand+b'))"'
+        fixtures = []
+        def add(commands, rejected=False):
+            script = b'\n'.join(commands)
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            fixtures.append(('sample.md', body, body, rejected))
+        exact = command(b'"1'+join+b'6#2"')
+        add([exact])
+        for quote in (b'"', b'$"', b"'", b"$'"):
+            commands = []
+            for digits in (b'16#ff', b'0xAF', b'012', b'123', b'64#_'):
+                for sign in (b'', b'+', b'-'):
+                    token = sign+digits
+                    for pos in range(len(token)+1):
+                        operand = quote+token[:pos]+join+token[pos:]+quote[-1:]
+                        if quote.endswith(b'"'):
+                            commands.append(command(operand))
+                        else:  # single-quoted bytes are not double-quote continuations
+                            self.assertIsNone(arithmetic_end(operand+b'))', 0, 0), operand)
+                    commands.append(command(quote+token+quote[-1:]))
+            add(commands)
+            for invalid in (b'2#1'+join+b'2', b'0'+join+b'xG', b'08', b'1'+join+b'foo',
+                            b'16#'+join+path, b'1'+join+b'$(printf 2)', b'1'+bytes([92])+join+b'2'):
+                operand = quote+invalid+quote[-1:]
+                self.assertIsNone(arithmetic_end(operand+b'))', 0, 0), operand)
+            add([command(quote+path+quote[-1:])], True)
+        add([exact+b' # config: '+path], True)
+        add([exact+b' >'+path], True)
+        add([command(b'"1'+join+b'$(wc<'+path+b')"')], True)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, fixtures)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

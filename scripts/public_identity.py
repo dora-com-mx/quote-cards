@@ -822,8 +822,17 @@ def continued_default(text, match):
 
 
 HEREDOC_WORD = re.compile(rb"(?:[a-zA-Z0-9_]+|'[a-zA-Z0-9_]*'|\"[a-zA-Z0-9_]*\"|\\[a-zA-Z0-9_]+)+")
-COMMAND_PREFIX = re.compile(rb'(?:if|elif|then|else|while|until|do|time(?:[ \t]+-p)?|!|\{)(?=[ \t(\n])')
-FUNCTION_HEAD = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*[ \t]*\([ \t]*\)(?=[ \t]*\{(?:[ \t\n]|$))')
+COMMAND_PREFIX = re.compile(rb'(?:if|elif|then|else|while|until|do|time(?:[ \t]+-p)?(?:[ \t]+--)?|!|\{)(?=[ \t(\n])')
+FUNC_NAME = rb'[A-Za-z_][A-Za-z_0-9]*'
+EMPTY_ARGS = rb'[ \t]*\([ \t]*\)'
+FUNCTION_HEAD = re.compile(rb'(?:(?:function[ \t]+)?'+FUNC_NAME+EMPTY_ARGS+
+                           rb'|function[ \t]+'+FUNC_NAME+rb'(?=[ \t]))(?=[ \t]*(?:\{(?=[ \t\n]|$)|\(\())')
+# Only simple subjects and literal/glob alternatives. Never skip arbitrary
+# shell words (which could contain paths, substitutions or redirections).
+CASE_HEAD = re.compile(rb'case[ \t]+(?:\$?[\w-]+|"\$?[\w-]+"|\'[\w-]+\')[ \t]+in(?=[ \t\n(])')
+CASE_ARM = re.compile(rb'\(?[ \t]*[\w*?.-]+(?:[ \t]*\|[ \t]*[\w*?.-]+)*[ \t]*\)')
+CASE_END = re.compile(rb'esac(?=[ \t\n;&|)<>]|$)')
+CASE_TERMINATOR = re.compile(rb';(?:;&?|&)')
 FOR_HEADER = re.compile(rb'for[ \t]*(?=\()')
 
 
@@ -841,6 +850,7 @@ def shell_block(text, name):
         has_ansi = False
         if view is None: view = ArithmeticView(text)
         heredocs = []
+        case_arms = []  # per shell frame; True only while expecting a pattern
         def flush():
             nonlocal has_ansi
             if has_ansi:
@@ -904,8 +914,27 @@ def shell_block(text, name):
                     else: raise ValueError('open heredoc')
                 heredocs.clear(); continue
             header = None
+            if (quote is None and case_arms and (case_arms[-1] or c in b';e') and
+                    c not in b' \t' and not text.startswith(bytes([BS,10]), i)):
+                pos = view.logical(i)
+                if command_position and CASE_END.match(view.text, pos):
+                    case_arms.pop()
+                elif case_arms[-1]:
+                    arm = CASE_ARM.match(view.text, pos)
+                    if arm:
+                        command.extend(arm[0]); i = view.raw(arm.end()); case_arms[-1] = False
+                        boundary = command_position = True; continue
+                    case_arms.clear()  # unsupported pattern: use ordinary shell scanning
+                elif c == 59 and (terminator := CASE_TERMINATOR.match(view.text, pos)):
+                    command.extend(terminator[0]); i = view.raw(terminator.end()); case_arms[-1] = True
+                    boundary = command_position = True; continue
             if quote is None and command_position and (c in b'!{' or ARITH_NAME.match(text, i)):
                 pos = view.logical(i)
+                case = CASE_HEAD.match(view.text, pos)
+                if case:
+                    if depth + len(case_arms) >= 64: raise ValueError('case nesting')
+                    command.extend(case[0]); i = view.raw(case.end()); case_arms.append(True)
+                    boundary = False; continue
                 prefix = COMMAND_PREFIX.match(view.text, pos) or FUNCTION_HEAD.match(view.text, pos)
                 if prefix:
                     command.extend(prefix[0]); i = view.raw(prefix.end()); boundary = False; continue
@@ -965,7 +994,7 @@ def shell_block(text, name):
                 if c == 40: parens += 1
                 if c == 41:
                     if not parens:
-                        if heredocs: raise ValueError('pending nested heredoc')
+                        if heredocs or case_arms: raise ValueError('open nested shell construct')
                         flush(); return i+1
                     parens -= 1
             command.append(c)
@@ -974,7 +1003,7 @@ def shell_block(text, name):
             elif c in QUOTES[:2]: quote = c
             boundary = quote is None and c in b' \t\n<>|;&()'
             i += 1
-        if close_paren or quote or heredocs: raise ValueError('open shell frame')
+        if close_paren or quote or heredocs or case_arms: raise ValueError('open shell frame')
         flush(); return i
     accepted = set()
     try: frame(text, 0, 0, accepted, range(len(text)))

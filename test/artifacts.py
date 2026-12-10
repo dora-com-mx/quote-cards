@@ -864,6 +864,43 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_function_time_case_arithmetic_commands(self):
+        shift = b'(( n = 1 << 2 ))'; path = bytes([47])+b'private/notes'
+        forms = (b'function f { BODY; }', b'function f() { BODY; }', b'f() BODY',
+                 b'case x in x) BODY;; esac', b'time -p -- BODY', b'time -- BODY')
+        cases = []
+        def add(script, rejected=False, *, valid=True):
+            syntax = subprocess.run(['bash','-n'], input=script, capture_output=True)
+            self.assertEqual(syntax.returncode == 0, valid, script)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        for form in forms:
+            script = form.replace(b'BODY', shift)
+            probe = script + (b'\nf' if form.startswith((b'f()', b'function ')) else b'') + b'\nprintf %s "$n"'
+            self.assertEqual(subprocess.run(['bash','--noprofile','--norc'], input=probe,
+                             capture_output=True, check=True).stdout, b'4')
+            add(script+b' # docs/demo'); add(script+b' # '+path, True)
+        for form in (b'function fn_2 () { BODY; }', b'fn_2 ( ) BODY',
+                     b'case "$x" in z) :;; (x|y*) BODY;; esac',
+                     b'case x in a) :;& b) :;;& x) BODY;; esac',
+                     b'echo "$(case x in x) BODY; echo ok;; esac)"'):
+            add(form.replace(b'BODY', shift)+b' # docs/demo')
+        for dest, bad in ((b'docs/demo', False), (path, True)):
+            add(b'case x in x) '+shift+b' >'+dest+b';; esac', bad)
+            for form in (b'function f { cat <<END\nnotes: DEST\nEND\n}',
+                         b'time -p -- cat <<END\nnotes: DEST\nEND',
+                         b'case x in x) cat <<END\nnotes: DEST\nEND\n;; esac'):
+                add(form.replace(b'DEST', dest), bad)
+        for script in (b'time -- -p '+shift, b'function 9()x '+shift,
+                       b'case x in x '+shift+b';; esac', b'case x in x) '+shift+b';;'):
+            add(script+b' # docs/demo', True, valid=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

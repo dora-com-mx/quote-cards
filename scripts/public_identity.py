@@ -70,7 +70,7 @@ class Word(NamedTuple):
     context: str
 
 
-def url_end(text, start, closer=None):
+def url_end(text, start, closer):
     scheme = HTTP.match(text, start)
     if not scheme:
         return None
@@ -80,7 +80,9 @@ def url_end(text, start, closer=None):
         c = text[i]
         if c in SPACE:
             break
-        if c == BS and i+1 < len(text):
+        # Whitespace ends the URL exemption even inside one shell operand.
+        # Continue honoring escaped punctuation in the URL itself.
+        if c == BS and i+1 < len(text) and text[i+1] not in SPACE:
             i += 2
             continue
         if closer == 41 and c == 40:
@@ -169,10 +171,10 @@ def prose(text, name, *, shell_escapes=True):
             if not tag:
                 i += 1; continue
             node = text[start:i]; decoded = unentity(node)
-            if decoded != node and prose_words(decoded, name): return True
+            if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes): return True
             i = start = tag[0]
         node = text[start:]; decoded = unentity(node)
-        if decoded != node and prose_words(decoded, name): return True
+        if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes): return True
     return prose_words(text, name, shell_escapes=shell_escapes)
 
 

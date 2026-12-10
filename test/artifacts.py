@@ -999,6 +999,40 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_literal_shell_url_space_boundary(self):
+        cases = []
+        url = b'https://example.test/a'; bs = bytes([92]); slash = bytes([47])
+        def add(script, rejected):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        for dest, bad in ((slash+b'private/notes', True), (b'docs/notes', False)):
+            note = url+bs+b' '+dest
+            for script in (b'# '+note, b'echo "$(echo ok # '+note+b'\n)"',
+                           b"cat <<'END'\n"+note+b'\nEND', b'cat <<END\n'+note+b'\nEND'):
+                add(script, bad)
+            for q in (b"'", b'"'):
+                add(b'# '+q+note+q, bad)
+                add(b'# '+q+url+q+bs+b' '+dest, bad)
+            add(b'# '+url+bs+b'\t'+dest, bad)
+            add(b'# '+url+bs+b'&#32;'+dest, bad)
+        for dest, bad in ((b'C:'+bs+b'private'+bs+b'notes', True),
+                          (bs*2+b'server'+bs+b'share', True), (b'docs'+bs+b'notes', False)):
+            add(b'# '+url+bs+b' '+dest, bad)
+        for dest, bad in ((slash+b'private/notes', True), (b'docs/notes', False)):
+            for sep in (b' ', b'\t'):
+                for prefix in (url, b'"'+url+b'"'):
+                    add(b'printf %s '+prefix+bs+sep+dest, bad)
+        add(b'printf %s '+url+bs+b'('+slash+b'notes'+bs+b')', False)
+        add(b'printf %s '+url+b'%20/notes', False)
+        add(b'# <a href="'+url+b'%20/notes">link</a>', False)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

@@ -577,7 +577,7 @@ ARITH_GAP = re.compile(rb'[ \t\n]*')
 
 
 class ArithmeticView:
-    """Speculative joined bytes for arithmetic only; keep raw literal spans."""
+    """Joined bytes for speculative token matching; keep raw literal spans."""
     def __init__(self, source):
         self.source = source
         self.raw_joins = []
@@ -681,7 +681,7 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
         elif quote == b'"' and substitution and text.startswith(b'$(', i):
             i = view.logical(substitution(view.raw(i+1)+1, level+1))
         elif quote == b'"' and backtick and text.startswith(b'`', i):
-            i = view.logical(backtick(view.raw(i), level+1))
+            i = view.logical(backtick(view.raw(i), level+1, True))
         elif text.startswith(b'${', i):
             i = braced_end(i, level+1)
         elif parameter := ARITH_PARAMETER.match(text, i):
@@ -711,6 +711,8 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None,
                 i = expression(i+3, b'))', level+1)
             elif substitution and text.startswith(b'$(', i):
                 i = view.logical(substitution(view.raw(i+1)+1, level+1))
+            elif backtick and text.startswith(b'`', i):
+                i = view.logical(backtick(view.raw(i), level+1, False))
             elif text.startswith(b'(', i):
                 i = expression(i+1, b')', level+1)
             elif text.startswith(b'${', i):
@@ -820,7 +822,8 @@ def continued_default(text, match):
 
 
 HEREDOC_WORD = re.compile(rb"(?:[a-zA-Z0-9_]+|'[a-zA-Z0-9_]*'|\"[a-zA-Z0-9_]*\"|\\[a-zA-Z0-9_]+)+")
-COMMAND_PREFIX = re.compile(rb'(?:if|elif|then|else|while|until|do|time|!|\{)(?=[ \t(])')
+COMMAND_PREFIX = re.compile(rb'(?:if|elif|then|else|while|until|do|time(?:[ \t]+-p)?|!|\{)(?=[ \t(\n])')
+FUNCTION_HEAD = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*[ \t]*\([ \t]*\)(?=[ \t]*\{(?:[ \t\n]|$))')
 FOR_HEADER = re.compile(rb'for[ \t]*(?=\()')
 
 
@@ -828,7 +831,7 @@ def shell_block(text, name):
     # Only a successfully parsed arithmetic span may consume a deferred drive
     # prefix. Matches in comments, quoted literals and fallback commands stay.
     pending = {m.start() for m in WINDOWS.finditer(text)}
-    def frame(text, i, depth, accepted, origin, *, close_paren=False):
+    def frame(text, i, depth, accepted, origin, *, close_paren=False, view=None):
         if depth > 64: raise ValueError('shell nesting')
         quote = None
         boundary = True
@@ -836,7 +839,7 @@ def shell_block(text, name):
         command = bytearray()
         command_position = True
         has_ansi = False
-        arithmetic = None
+        if view is None: view = ArithmeticView(text)
         heredocs = []
         def flush():
             nonlocal has_ansi
@@ -860,13 +863,11 @@ def shell_block(text, name):
             frame(bytes(body), 0, level, target, positions)
             return i+1
         def parse_arithmetic(start, *, for_header=False):
-            nonlocal arithmetic
-            if arithmetic is None: arithmetic = ArithmeticView(text)
             parsed = set(); nested = set()
             def substitution(pos, level):
-                return frame(text, pos, level, nested, origin, close_paren=True)
-            end = arithmetic_view_end(arithmetic, start, depth+1, substitution=substitution,
-                                      backtick=lambda pos, level: scan_backtick(pos, level, nested, True),
+                return frame(text, pos, level, nested, origin, close_paren=True, view=view)
+            end = arithmetic_view_end(view, start, depth+1, substitution=substitution,
+                                      backtick=lambda pos, level, quoted: scan_backtick(pos, level, nested, quoted),
                                       defaults=parsed, for_header=for_header)
             if end is not None:
                 accepted.update(origin[pos] for pos in parsed); accepted.update(nested)
@@ -902,11 +903,15 @@ def shell_block(text, name):
                         line.clear()
                     else: raise ValueError('open heredoc')
                 heredocs.clear(); continue
-            if quote is None and command_position and (prefix := COMMAND_PREFIX.match(text, i)):
-                command.extend(prefix[0]); i = prefix.end(); boundary = False; continue
-            header = FOR_HEADER.match(text, i) if quote is None and command_position and c == 102 else None
+            header = None
+            if quote is None and command_position and (c in b'!{' or ARITH_NAME.match(text, i)):
+                pos = view.logical(i)
+                prefix = COMMAND_PREFIX.match(view.text, pos) or FUNCTION_HEAD.match(view.text, pos)
+                if prefix:
+                    command.extend(prefix[0]); i = view.raw(prefix.end()); boundary = False; continue
+                if c == 102: header = FOR_HEADER.match(view.text, pos)
             if header or (quote is None and command_position and c == 40):
-                opening = header.end() if header else i
+                opening = view.raw(header.end()) if header else i
                 second = joined_at(text, opening+1)
                 if text.startswith(b'(', second):
                     end = parse_arithmetic(second+1, for_header=bool(header))
@@ -947,7 +952,7 @@ def shell_block(text, name):
                 end = None
                 if text.startswith(b'(', second):
                     end = parse_arithmetic(second+1)
-                i = end if end is not None else frame(text, after+1, depth+1, accepted, origin, close_paren=True)
+                i = end if end is not None else frame(text, after+1, depth+1, accepted, origin, close_paren=True, view=view)
                 command.extend(b'x'); boundary = False; continue
             if quote != 39 and c == 96:
                 i = scan_backtick(i, depth+1, accepted, quote == 34)

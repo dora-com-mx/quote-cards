@@ -831,6 +831,39 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_continued_command_positions_and_backtick_division(self):
+        join = bytes([92,10]); slash = bytes([47]); path = slash+b'private/notes'
+        shift = b'(( n = 1 << 2 ))'; cases = []
+        def add(script, rejected):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        def controls(script):
+            add(script+b' # docs/demo', False); add(script+b' # '+path, True)
+        for script in (b'i'+join+b'f '+shift+b'; then :; fi',
+                       b'if'+join+b' '+shift+b'; then :; fi',
+                       b'wh'+join+b'ile '+shift+b'; do break; done',
+                       b'if\n'+shift+b'; then :; fi',
+                       b'for '+join+b'((n=1<<2;n;n--)); do :; done',
+                       b'f'+join+b'or ((n=1<<2;n;n--)); do :; done',
+                       b'time -p '+shift, b'time -'+join+b'p '+shift,
+                       b'f() { '+shift+b'; }', b'other ()\n{ '+shift+b'; }'):
+            controls(script)
+        for sep in (b' ', b''):
+            def division(body): return b'printf %s "$((16'+sep+slash+sep+b'`'+body+b'`))"'
+            controls(division(b'printf 2'))
+            for dest, bad in ((b'docs/demo', False), (path, True)):
+                add(division(b'wc <"'+dest+b'"'), bad)
+                add(division(b'printf 2 # '+dest+b'\n'), bad)
+        for dest, bad in ((b'docs/demo', False), (path, True)):
+            add(b'f() { cat <<END\nnotes: '+dest+b'\nEND\n}', bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

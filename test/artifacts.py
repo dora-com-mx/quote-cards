@@ -1062,6 +1062,35 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_decoded_shell_word_literal_data(self):
+        cases = []
+        slash = bytes([47]); bs = bytes([92])
+        def add(word, rejected):
+            script = b'printf %s '+word
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        for dest, bad in ((slash+b'example', True), (b'docs/example', False)):
+            for template in (b'''cap'12" DEST' ''', b'''caption'size 6" DEST' ''',
+                             br'''cap"12\" DEST"''', br'''cap$'12\x22\tDEST' ''',
+                             b'''c"ap"'12" DEST later"' ''', b'''cap"12' DEST"''',
+                             b'''$(printf cap)'12" DEST' ''',
+                             b"cap'" + b'https://example.test/a' + b'''" DEST' '''):
+                add(template.strip().replace(b'DEST', dest), bad)
+        for encoded, bad in ((br'\x43:\x5cnotes', True),
+                             (br'\x5c\x5chost\x5cshare', True),
+                             (br'docs\x5cnotes', False)):
+            add(br"cap$'12\x22\x20"+encoded+b"'", bad)
+        # A literal backslash cannot escape a whitespace boundary a second time.
+        add(b"cap'12"+bs+b' '+slash+b"example'", True)
+        add(b'''cap'12" https://example.test/a' ''', False)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

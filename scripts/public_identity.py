@@ -198,10 +198,15 @@ def prose_words(text, name, *, shell_escapes=True, shell=False):
             if semantic(value, name): return True
             continue
         if w.context == 'url': continue
-        if (shell or w.context == 'quoted') and any(c in SPACE for c in w.decoded):
-            # In shell commands even an unquoted prefix can have a quoted
-            # suffix. Outside shell, don't reinterpret mixed words as commands.
-            # Command substitution contributes a relative prefix to its suffix.
+        if shell:
+            # Shell syntax and nested substitutions have already been scanned.
+            # Quotes and backslashes in the resulting word are literal bytes;
+            # neither can join fields across decoded whitespace.
+            if b'file:'+S*2 in w.decoded.lower(): return True
+            if any(field.startswith(S) and field not in ROUTES.get(name, ())
+                   for field in w.decoded.split()): return True
+        elif w.context == 'quoted' and any(c in SPACE for c in w.decoded):
+            # Preserve the existing quoted-prose interpretation outside shell.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
             if prose_words(inside, name, shell_escapes=shell_escapes): return True
         if not w.decoded.startswith(S):

@@ -187,11 +187,24 @@ def literal_prose(text, name):
     # Keep the original view for quoted paths. Also check words independently:
     # an inch mark in a comment or heredoc cannot quote the rest of the line.
     if prose(text, name, shell_escapes=False, literal_urls=True): return True
-    separated = text.translate(bytes.maketrans(QUOTES, b'   '))
-    return separated != text and prose(separated, name, shell_escapes=False, literal_urls=True)
+    if not any(q in text for q in QUOTES): return False
+    # Separate quotes in text only. Removing attribute quotes would reparse
+    # entity-encoded URL queries as raw prose instead of decoded attributes.
+    start = i = 0
+    separated = bytearray()
+    while (i := text.find(b'<', i)) >= 0:
+        tag = html_tag(text, i)
+        if not tag:
+            i += 1; continue
+        separated.extend(text[start:i].translate(LITERAL_QUOTES))
+        separated.extend(text[i:tag[0]])
+        start = i = tag[0]
+    separated.extend(text[start:].translate(LITERAL_QUOTES))
+    return separated != text and prose(bytes(separated), name, shell_escapes=False, literal_urls=True)
 
 
 # Quotes delimit literal prose fields but never open a new quoting layer.
+LITERAL_QUOTES = bytes.maketrans(QUOTES, b'   ')
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
@@ -233,21 +246,16 @@ def prose_words(text, name, *, shell_escapes=True, shell=False, literal_urls=Fal
         if w.context in ('css', 'js'):
             if code(w.decoded, name, css=w.context == 'css'): return True
             continue
+        # Literal words, URL spans and decoded attributes share field boundaries.
+        if (literal_urls or shell and w.context != 'attribute') and shell_literal_path(w.decoded, name): return True
         if w.context == 'attribute':
             value = w.decoded
             if HTTP.match(value) and not any(c in SPACE for c in value): continue
             if semantic(value, name): return True
             continue
         if w.context == 'url':
-            # A delimited URL span can contain more than one literal field.
-            if (shell or literal_urls) and shell_literal_path(w.decoded, name): return True
             continue
-        if shell:
-            # Shell syntax and nested substitutions have already been scanned.
-            # Quotes and backslashes in the resulting word are literal bytes;
-            # neither can join fields across decoded whitespace.
-            if shell_literal_path(w.decoded, name): return True
-        elif w.context == 'quoted' and any(c in SPACE for c in w.decoded):
+        if not shell and w.context == 'quoted' and any(c in SPACE for c in w.decoded):
             # Preserve the existing quoted-prose interpretation outside shell.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
             if prose_words(inside, name, shell_escapes=shell_escapes, literal_urls=literal_urls): return True

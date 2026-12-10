@@ -1082,6 +1082,26 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_literal_word_and_attribute_boundaries(self):
+        cases = []
+        url = b'https://example.test/guide'
+        def add(note, rejected):
+            for script in (b'# '+note, b"cat <<'END'\n"+note+b'\nEND'):
+                subprocess.run(['bash','-n'], input=script, check=True)
+                body = b'```bash\n'+script+b'\n```'
+                cases.append(('sample.md', body, body, rejected))
+        for dest, bad in ((bytes([47])+b'private/notes', True), (b'docs/notes', False)):
+            add(b'label]'+dest, bad)
+            for sep in (b'|', b',', b']', b'&#124;'):
+                add(b'<a href="'+url+sep+dest+b'">', bad)
+        add(b'<a href="https://[::1]/a(b)/c?key=/value&amp;next=/other">', False)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_decoded_shell_word_literal_data(self):
         cases = []
         slash = bytes([47]); bs = bytes([92])

@@ -242,17 +242,15 @@ def shell_literal_path(value, name):
 
 def prose_words(text, name, *, shell_escapes=True, shell=False):
     for w in words(text, shell_escapes=shell_escapes, shell=shell):
+        if w.context == 'attribute':
+            if literal_fields(w.decoded, name): return True
+            continue
         if WINDOWS.search(w.decoded): return True
         if w.context in ('css', 'js'):
             if code(w.decoded, name, css=w.context == 'css'): return True
             continue
         # Literal words, URL spans and decoded attributes share field boundaries.
-        if shell and w.context != 'attribute' and shell_literal_path(w.decoded, name): return True
-        if w.context == 'attribute':
-            value = w.decoded
-            if HTTP.match(value) and not any(c in SPACE for c in value): continue
-            if semantic(value, name): return True
-            continue
+        if shell and shell_literal_path(w.decoded, name): return True
         if w.context == 'url':
             continue
         if not shell and w.context == 'quoted' and any(c in SPACE for c in w.decoded):

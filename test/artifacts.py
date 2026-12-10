@@ -1166,6 +1166,27 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_ordinary_html_attribute_url_fields(self):
+        url = b'https://example.test/a(b)/c'
+        cases = []
+        for value, rejected in ((b'See '+url, False),
+                                (url+b'?key='+bytes([47])+b'value&amp;next='+bytes([47])+b'other', False)):
+            tag = b'<a title="'+value+b'">guide</a>'
+            cases.extend([('sample.html', tag, tag, rejected),
+                          ('sample.md', b'Inline: '+tag, b'Inline: '+tag, rejected)])
+        for prefix, separator in ((b'See ', b' '), (b'', b'&#124;'),
+                                  (b'See ', b'&nbsp;'), (b'', '\u2003'.encode())):
+            for dest, rejected in ((bytes([47])+b'notes', True), (b'docs/notes', False)):
+                tag = b'<a title="'+prefix+url+separator+dest+b'">guide</a>'
+                cases.extend([('sample.html', tag, tag, rejected),
+                              ('sample.md', b'Inline: '+tag, b'Inline: '+tag, rejected)])
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_decoded_shell_word_literal_data(self):
         cases = []
         slash = bytes([47]); bs = bytes([92])

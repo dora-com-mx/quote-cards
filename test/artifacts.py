@@ -1248,6 +1248,24 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_bare_prose_entity_windows_paths(self):
+        cases = []
+        for prefix in (b'', b'See https://example.test/a ', b'See https://example.test/a&nbsp;'):
+            for path, rejected in ((b'C&#58;&#92;private&#92;notes', True),
+                                   (b'C:&#92;notes', True),
+                                   (b'&#92;&#92;server&#92;share', True),
+                                   (b'&#92;&#92;host&#92;share', True),
+                                   (b'notes&#92;draft', False),
+                                   (b'C&#58;notes&#92;draft', False)):
+                body = prefix + path
+                cases.append(('sample.md', body, body, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_decoded_shell_word_literal_data(self):
         cases = []
         slash = bytes([47]); bs = bytes([92])

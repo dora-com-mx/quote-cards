@@ -194,7 +194,8 @@ def prose(text, name, *, shell_escapes=True, bare_prose=False):
     if bare_prose:
         def node(value, name):
             value = normalize_field_space(value)
-            return (b'file:'+S*2 in value.lower() or
+            # Tokenization splits drive colons and consumes UNC backslashes.
+            return (bool(WINDOWS.search(value)) or b'file:'+S*2 in value.lower() or
                     prose_words(value, name, shell_escapes=shell_escapes, bare_prose=True))
         return scan_prose_nodes(text, name, node)
     # Decode text nodes separately: references cannot manufacture markup or

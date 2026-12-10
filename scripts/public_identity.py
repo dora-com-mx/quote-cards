@@ -177,6 +177,7 @@ def prose(text, name, *, shell_escapes=True):
 
 def prose_words(text, name, *, shell_escapes=True, shell=False):
     for w in words(text, shell_escapes=shell_escapes, shell=shell):
+        if WINDOWS.search(w.decoded): return True
         if w.context in ('css', 'js'):
             if code(w.decoded, name, css=w.context == 'css'): return True
             continue
@@ -602,7 +603,7 @@ def arithmetic_end(text, start, depth):
     return arithmetic_view_end(ArithmeticView(text), start, depth)
 
 
-def arithmetic_view_end(view, start, depth):
+def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None):
     """Exempt only complete arithmetic tokens through the matching double close.
 
     Atoms: integers (optionally quoted), names with arithmetic subscripts,
@@ -612,7 +613,8 @@ def arithmetic_view_end(view, start, depth):
     Anything outside this bounded grammar goes back to shell inspection.
     """
     text = view.text
-    def number_end(i):
+    colon_positions = set()
+    def number_end(i, *, names=False):
         # Quote removal can assemble one integer from adjacent fragments. Do
         # not validate a prefix or treat an expansion as a numeric fragment.
         value = bytearray()
@@ -635,6 +637,10 @@ def arithmetic_view_end(view, start, depth):
                 fragment = digits[0]; i = digits.end()
             else: break
             value.extend(fragment)
+        if names and ARITH_NAME.fullmatch(value): return i
+        if names and value in (b'+', b'-') and text.startswith(b'$', i):
+            parameter = ARITH_PARAMETER.match(text, i) or ARITH_NAME.match(text, i+1)
+            if parameter: return parameter.end()
         number = ARITH_NUMBER.fullmatch(value, int(value[:1] in (b'+', b'-')))
         if not number: return None
         if number[1]:
@@ -653,7 +659,8 @@ def arithmetic_view_end(view, start, depth):
             i = expression(i+1, b']', level+1)
             if i is None: return None
         if text.startswith(b'}', i): return i+1
-        if text.startswith(b':', i): i += 1
+        if text.startswith(b':', i):
+            colon_positions.add(view.raw(i)); i += 1
         if text[i:i+1] not in (b'-', b'+', b'=', b'?'): return None
         i += 1
         if text.startswith(b'${', i): i = braced_end(i, level+1)
@@ -696,14 +703,18 @@ def arithmetic_view_end(view, start, depth):
             variable = False
             if text.startswith(b'$((', i):
                 i = expression(i+3, b'))', level+1)
+            elif substitution and text.startswith(b'$(', i):
+                i = view.logical(substitution(view.raw(i+1)+1, level+1))
             elif text.startswith(b'(', i):
                 i = expression(i+1, b')', level+1)
             elif text.startswith(b'${', i):
                 i = braced_end(i, level+1)
             elif parameter := ARITH_PARAMETER.match(text, i):
                 i = parameter.end()
-            elif (end := number_end(i)) is not None:
+            elif (end := number_end(i, names=True)) is not None:
+                variable = bool(ARITH_NAME.fullmatch(text, i, end))
                 i = end
+                if variable and text.startswith(b'[', i): i = expression(i+1, b']', level+1)
             elif text[i:i+1] in (b'"', b"'"):
                 i = quoted_operand_end(i, level)
             else:
@@ -735,6 +746,7 @@ def arithmetic_view_end(view, start, depth):
             if not operator: return None
             i = operator.end()
     end = expression(view.logical(start), b'))', depth)
+    if end is not None and defaults is not None: defaults.update(colon_positions)
     return None if end is None else view.raw(end-1)+1
 
 
@@ -775,7 +787,7 @@ def parameter_path(text, i):
         after = joined_at(text, i+1)
         if text.startswith(b'$', i) and text.startswith(b"'", after):
             value, i = ansi_word(text, after+1)
-            if value: return value.startswith(S)
+            if value: return value.startswith(S) or bool(WINDOWS.search(value))
             i = joined_at(text, i)
         elif text.startswith(b'$', i) and text.startswith(b'"', after):
             i = after  # locale quote: inspect the untranslated source word
@@ -789,23 +801,27 @@ def parameter_path(text, i):
 
 
 def continued_default(text, match):
-    start = match.start(); slash = match.end()-1
-    if start < 2 or text[start-2:start] != b'${' or not text.startswith(bytes([BS, 10]), slash): return False
+    slash = match.end()-1
+    if not text.startswith(bytes([BS, 10]), slash): return False
     op = joined_at(text, slash)
     return text[op:op+1] in (b'-', b'+', b'=', b'?')
+
+
+HEREDOC_WORD = re.compile(rb"(?:[a-zA-Z0-9_]+|'[a-zA-Z0-9_]*'|\"[a-zA-Z0-9_]*\"|\\[a-zA-Z0-9_]+)+")
 
 
 def shell_block(text, name):
     # Only a successfully parsed arithmetic span may consume a deferred drive
     # prefix. Matches in comments, quoted literals and fallback commands stay.
     pending = {m.start() for m in WINDOWS.finditer(text)}
-    def frame(text, i, depth, *, close_paren=False):
+    def frame(text, i, depth, accepted, origin, *, close_paren=False):
         if depth > 64: raise ValueError('shell nesting')
         quote = None
         boundary = True
         parens = 0
         command = bytearray()
         arithmetic = None
+        heredocs = []
         def flush():
             if prose_words(bytes(command), name, shell=True): raise ValueError('command path')
             command.clear()
@@ -817,7 +833,39 @@ def shell_block(text, name):
                 if prose(text[i+1:end], name): raise ValueError('comment path')
                 i = end; continue
             if quote is None and c == 10:
-                flush(); boundary = True; i += 1; continue
+                flush(); boundary = True; i += 1
+                for delimiter, tabs, quoted in heredocs:
+                    line = bytearray()
+                    while i < len(text):
+                        end = text.find(b'\n', i)
+                        if end < 0: end = len(text)
+                        part = text[i:end]; i = min(end+1, len(text))
+                        line.extend(part.lstrip(b'\t') if tabs else part)
+                        if not quoted and (len(part)-len(part.rstrip(bytes([BS])))) % 2 and end < len(text):
+                            line.pop(); continue
+                        if line == delimiter: break
+                        # Expansion-bearing unquoted bodies need a different grammar;
+                        # never exempt nested commands by treating them as literal prose.
+                        if not quoted and any(mark in line for mark in (b'${', b'$(', b'`')):
+                            raise ValueError('unsupported heredoc expansion')
+                        if prose(bytes(line), name, shell_escapes=False): raise ValueError('heredoc path')
+                        line.clear()
+                    else: raise ValueError('open heredoc')
+                heredocs.clear(); continue
+            if quote is None and c == 60 and text.startswith(b'<', joined_at(text,i+1)):
+                pos = joined_at(text,joined_at(text,i+1)+1)
+                if text.startswith(b'<', pos):  # here-string, not a document
+                    command.extend(b'<<<'); i = pos+1; boundary = True; continue
+                tabs = text.startswith(b'-', pos); pos += tabs
+                while pos < len(text) and text[pos] in b' \t': pos += 1
+                # Only simple identifier fragments and their quoted forms are modeled.
+                match = HEREDOC_WORD.match(text, pos)
+                if not match: raise ValueError('unsupported heredoc delimiter')
+                i = match.end()
+                if i < len(text) and text[i] not in BREAK: raise ValueError('unsupported heredoc delimiter')
+                token = match[0]; delimiter = token.translate(None, QUOTES[:2]+bytes([BS]))
+                heredocs.append((delimiter, tabs, token != delimiter))
+                command.extend(b' x '); boundary = False; continue
             # Continuations may split the two bytes of a Bash opener.
             after = i+1
             if quote != 39 and c == 36:
@@ -836,24 +884,26 @@ def shell_block(text, name):
                 end = None
                 if text.startswith(b'(', second):
                     if arithmetic is None: arithmetic = ArithmeticView(text)
-                    end = arithmetic_view_end(arithmetic, second+1, depth+1)
-                    if end is not None and pending and text is source:
-                        for match in WINDOWS.finditer(text, second+1, end):
-                            if continued_default(text, match): pending.discard(match.start())
-                i = end if end is not None else frame(text, after+1, depth+1, close_paren=True)
+                    parsed = set(); nested = set()
+                    def substitution(pos, level):
+                        return frame(text, pos, level, nested, origin, close_paren=True)
+                    end = arithmetic_view_end(arithmetic, second+1, depth+1, substitution=substitution, defaults=parsed)
+                    if end is not None:
+                        accepted.update(origin[pos] for pos in parsed); accepted.update(nested)
+                i = end if end is not None else frame(text, after+1, depth+1, accepted, origin, close_paren=True)
                 command.extend(b'x'); boundary = False; continue
             if quote != 39 and c == 96:
                 # Remove one legacy substitution escape layer, then scan its
                 # command with independent quote/comment/redirection state.
-                body = bytearray(); i += 1
+                body = bytearray(); positions = []; i += 1
                 while i < len(text) and text[i] != 96:
                     if text[i] == BS and i+1 < len(text):
                         following = text[i+1]
                         if following == 10: i += 2; continue
                         if following in (36, 96, BS) or (quote == 34 and following == 34): i += 1
-                    body.append(text[i]); i += 1
+                    positions.append(origin[i]); body.append(text[i]); i += 1
                 if i == len(text): raise ValueError('open backtick')
-                frame(bytes(body), 0, depth+1)
+                frame(bytes(body), 0, depth+1, accepted, positions)
                 command.extend(b'x'); boundary = False; i += 1; continue
             if c == BS and quote != 39 and i+1 < len(text):
                 if text[i+1] == 10:
@@ -862,7 +912,9 @@ def shell_block(text, name):
             if quote is None and close_paren:
                 if c == 40: parens += 1
                 if c == 41:
-                    if not parens: flush(); return i+1
+                    if not parens:
+                        if heredocs: raise ValueError('pending nested heredoc')
+                        flush(); return i+1
                     parens -= 1
             command.append(c)
             if quote is not None:
@@ -870,12 +922,12 @@ def shell_block(text, name):
             elif c in QUOTES[:2]: quote = c
             boundary = quote is None and c in b' \t\n<>|;&()'
             i += 1
-        if close_paren or quote: raise ValueError('open shell frame')
+        if close_paren or quote or heredocs: raise ValueError('open shell frame')
         flush(); return i
-    source = text
-    try: frame(text, 0, 0)
+    accepted = set()
+    try: frame(text, 0, 0, accepted, range(len(text)))
     except (ValueError, OverflowError): return True
-    return bool(pending)
+    return any(pos+1 not in accepted for pos in pending)
 
 def fenced(text, name, lang):
     if lang == b'json': return json_source(text, name)

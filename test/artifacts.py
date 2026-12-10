@@ -305,6 +305,31 @@ class Archives(unittest.TestCase):
                 add('css', b'css', sheet, reject)
                 add('html', b'html', b'<style>'+sheet+b'</style>', reject)
                 add('html', b'html', b"<i style='"+decl+b"'>Text</i>", reject)
+            for lang in (b'sh', b'bash', b'shell'):
+                for line, reject in ((b"# The renderer's config lives at "+path, True),
+                        (b"echo ok;# the cards' config: "+path, True),
+                        (b"echo ok # renderer's config at assets/config", False),
+                        (b"# renderer's config at "+url, False),
+                        (b"# read '"+path+b"'", True),
+                        (b"echo 'prefix # note'", False),
+                        (b'echo "prefix # '+path+b'"; cat '+path, True),
+                        (b"echo prefix#'word "+path+b"'", False),
+                        (b"echo "+esc+b"#'word "+path+b"'", False)):
+                    add('md', b'', b'```'+lang+b'\n'+line+b'\n```', reject)
+            for expr, reject in ((b'var(--card-width) '+note+b' '+slash+b' 2', False),
+                    (b'(100% - 1rem) '+slash+b' 2', False),
+                    (b'min(100%, max(1px, var(--w, 2rem)))'+slash+b'2', False),
+                    (b'calc(100%'+slash+b'2)'+slash+b'(1 + 1)', False),
+                    (b'var(--w) '+bad+slash+b'2', True),
+                    (b'var(--w) '+slash+b'opt', True),
+                    (b'var(--w, url('+path+b'))'+slash+b'2', True),
+                    (b'var(--w, "'+path+b'")'+slash+b'2', True),
+                    (b'var(--w)'+slash+b'2);background:url('+path, True)):
+                decl = b'width:calc('+expr+b');'
+                sheet = b'.card { '+decl+b' }'
+                add('css', b'css', sheet, reject)
+                add('html', b'html', b'<style>'+sheet+b'</style>', reject)
+                add('html', b'html', b"<i style='"+decl+b"'>Text</i>", reject)
             for filename, source, data, rejected in cases:
                 with self.subTest(data=source, filename=filename, boundary='source'):
                     (checkout/filename).write_bytes(source)

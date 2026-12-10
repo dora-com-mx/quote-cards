@@ -236,7 +236,44 @@ FONT = re.compile(rb'font\s*:\s*(?:(?:normal|italic|oblique|small-caps|bold(?:er
 CSS_NUMBER = rb'[+]?(?:[0-9]*\.[0-9]+|[0-9]+)(?:e[+-]?[0-9]+)?'
 ASPECT = re.compile(rb'aspect-ratio\s*:\s*(?:auto\s+)?' + CSS_NUMBER + rb'\s*\x2f\s*' + CSS_NUMBER
                     + rb'(?=\s|[;}!]|\x2f\*|$)', re.I)
-CALC = re.compile(rb'calc\(\s*-?' + CSS_NUMBER + rb'(?:[a-z]+|%)?\s*\x2f\s*' + CSS_NUMBER + rb'\s*\)', re.I)
+MATH_START = re.compile(rb'(calc|min|max|clamp|var)\(', re.I)
+MATH_VALUE = re.compile(rb'-?' + CSS_NUMBER + rb'(?:[a-z]+|%)?', re.I)
+CUSTOM_PROPERTY = re.compile(rb'--[\w-]+')
+
+
+def calc_end(text, start):
+    """Consume only complete math expressions with recognized operand tokens."""
+    if text[start:start+5].lower() != b'calc(': return None
+    def gap(i):
+        while i < len(text) and text[i] in SPACE: i += 1
+        return i
+    def expression(i, depth):
+        if depth > 64: return None
+        while True:
+            i = gap(i)
+            value = MATH_VALUE.match(text, i)
+            func = MATH_START.match(text, i)
+            if value: i = value.end()
+            elif func or text[i:i+1] == b'(':
+                kind = func[1].lower() if func else b'group'
+                i = gap(func.end() if func else i+1)
+                if kind == b'var':
+                    prop = CUSTOM_PROPERTY.match(text, i)
+                    if not prop: return None
+                    i = gap(prop.end())
+                    if text[i:i+1] == b',': i = expression(i+1, depth+1)
+                else:
+                    i = expression(i, depth+1)
+                    while i is not None and kind in (b'min', b'max', b'clamp') and text[i:i+1] == b',':
+                        i = expression(i+1, depth+1)
+                if i is None or text[i:i+1] != b')': return None
+                i += 1
+            else: return None
+            i = gap(i)
+            if text[i:i+1] not in (b'+', b'-', b'*', S): return i
+            i += 1
+    end = expression(start+5, 0)
+    return end+1 if end is not None and text[end:end+1] == b')' else None
 FORMULA = re.compile(rb'\btotal \x2f \(subsequent_payments \+ 1\)')
 
 
@@ -358,9 +395,9 @@ def code(text, name, css=False):
                 if declaration:
                     i = declaration.end(); continue
             if not i or text[i-1] in SPACE + b':(,+*':
-                calc = CALC.match(text, i)
+                calc = calc_end(text, i)
                 if calc:
-                    i = calc.end(); continue
+                    i = calc; continue
         if css and CSS_URL.match(text, i):
             try: value, i = css_url(text, i+4)
             except ValueError: return True
@@ -474,6 +511,25 @@ def html_source(text, name):
 RAW_CLOSE = {tag: re.compile(b'<' + S + tag + rb'\s*>', re.I) for tag in (b'script', b'style')}
 
 
+def shell_line(line, name):
+    # A hash begins a comment only at the start of an unquoted shell word.
+    quote = None
+    boundary = True
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if quote is None and boundary and c == 35:
+            return prose_words(line[:i], name, shell=True) or prose(line[i+1:], name)
+        if c == BS and quote != 39:
+            i += 2; boundary = False; continue
+        if quote is not None:
+            if c == quote: quote = None
+        elif c in QUOTES[:2]: quote = c
+        boundary = quote is None and c in BREAK
+        i += 1
+    return prose_words(line, name, shell=True)
+
+
 def fenced(text, name, lang):
     if lang == b'json': return json_source(text, name)
     if lang == b'html': return html_source(text, name)
@@ -481,7 +537,7 @@ def fenced(text, name, lang):
     if lang in (b'py', b'python'): return python_source(text, name)
     if lang == b'css': return code(text, name, css=True)
     if lang in (b'sh', b'shell', b'bash'):
-        return any(prose_words(line, name, shell=True) for line in text.splitlines())
+        return any(shell_line(line, name) for line in text.splitlines())
     for line in text.splitlines():
 
         if prose(line, name): return True

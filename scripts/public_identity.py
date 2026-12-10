@@ -197,12 +197,16 @@ def prose_words(text, name, *, shell_escapes=True, shell=False):
             if HTTP.match(value) and not any(c in SPACE for c in value): continue
             if semantic(value, name): return True
             continue
-        if w.context == 'quoted' and any(c in SPACE for c in w.decoded):
-            # Look inside a quoted command/example as well as at the operand.
+        if w.context == 'url': continue
+        if any(c in SPACE for c in w.decoded):
+            # Whitespace inside a word survived quoting or escaping, even if
+            # its first fragment was unquoted. Rescan the joined operand as
+            # prose: that whitespace now splits words unless another, shorter
+            # layer of quoting or escaping is removed.
             # Command substitution contributes a relative prefix to its suffix.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
             if prose_words(inside, name, shell_escapes=shell_escapes): return True
-        if w.context == 'url' or not w.decoded.startswith(S):
+        if not w.decoded.startswith(S):
             continue
         if w.decoded in ROUTES.get(name, ()):
             # Exact route, not a prefix or the first fragment of a quoted path.

@@ -382,8 +382,12 @@ class Archives(unittest.TestCase):
                             (b'echo prefix"$(cat '+path+b')"', True),
                             (b'echo '+br"$'\x2f"+b"release-notes.txt'", True),
                             (b'echo prefix'+br"$'\x2f"+b"release-notes.txt'", False),
-                            (sub+b"#'literal "+path+b"'", False),
-                            (b'echo prefix\\ #\'literal '+path+b"'", False)):
+                            # The hash is literal, but whitespace in its quoted suffix
+                            # still separates the path from the preceding prose.
+                            (sub+b"#'literal "+path+b"'", True),
+                            (sub+b"#'literal docs/readme'", False),
+                            (b'echo prefix\\ #\'literal '+path+b"'", True),
+                            (b"echo prefix\\ #'literal docs/readme'", False)):
             data = b'```bash\n'+command+b'\n```'
             cases.append(('sample.md', data, data, bad))
         for prop, extra, bad in ((br'--ancho-m\e1 ximo', b'', False),
@@ -1026,6 +1030,23 @@ class Archives(unittest.TestCase):
         add(b'printf %s '+url+bs+b'('+slash+b'notes'+bs+b')', False)
         add(b'printf %s '+url+b'%20/notes', False)
         add(b'# <a href="'+url+b'%20/notes">link</a>', False)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
+    def test_shell_word_quoted_suffix(self):
+        cases = []
+        for dest, rejected in ((bytes([47])+b'example', True), (b'docs/example', False)):
+            for template in (b'https://example.test/a" DEST"', b'caption" DEST"',
+                             b"caption' DEST'", br"caption$'\x20DEST'",
+                             b'''cap"ti"'on '"DEST"''', b'$(printf caption)" DEST"'):
+                script = b'printf %s '+template.replace(b'DEST', dest)
+                subprocess.run(['bash','-n'], input=script, check=True)
+                body = b'```bash\n'+script+b'\n```'
+                cases.append(('sample.md', body, body, rejected))
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp); (checkout/'scripts').mkdir()
             shutil.copyfile(ROOT/'package.json',checkout/'package.json')

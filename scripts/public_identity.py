@@ -308,7 +308,34 @@ def template_parts(text, start):
     raise ValueError('unterminated template')
 
 
+def css_without_comments(text, name):
+    """Check comment prose before replacing each real comment with a token gap."""
+    chunks = []
+    start = i = 0
+    while i < len(text):
+        if text[i] in QUOTES[:2]:
+            i = quoted_end(text, i) + 1
+        elif text[i] == BS:
+            i += 2
+        elif text.startswith(S+b'*', i):
+            end = text.find(b'*'+S, i+2)
+            if end < 0: end = len(text)
+            if prose(FORMULA.sub(b'x', text[i+2:end]), name):
+                raise ValueError('non-public CSS comment')
+            chunks.extend((text[start:i], b' '))
+            start = i = min(end+2, len(text))
+        elif CSS_URL.match(text, i):
+            _, i = css_url(text, i+4)
+        else:
+            word = IDENT.match(text, i)
+            i = word.end() if word else i+1
+    return b''.join(chunks + [text[start:]]) if chunks else text
+
+
 def code(text, name, css=False):
+    if css:
+        try: text = css_without_comments(text, name)
+        except ValueError: return True
     i = 0
     operand = True
     declaration_start = True
@@ -316,7 +343,7 @@ def code(text, name, css=False):
         c = text[i]
         if c in SPACE:
             i += 1; continue
-        if text.startswith(S+b'*', i) or (not css and text.startswith(S*2, i)):
+        if not css and (text.startswith(S+b'*', i) or text.startswith(S*2, i)):
             block = text[i+1] == 42
             end = text.find(b'*'+S if block else b'\n', i+2)
             if end < 0: end = len(text)

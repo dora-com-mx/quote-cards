@@ -278,6 +278,33 @@ class Archives(unittest.TestCase):
                     add('css', b'css', sheet, reject)
                     add('html', b'html', b'<style>'+sheet+b'</style>', reject)
                     add('html', b'html', b"<i style='"+decl+b"'>Text</i>", reject)
+            # Comments separate tokens; comment markers in literals remain data.
+            note = slash+b'* wide *'+slash
+            bad = slash+b'* copy '+path+b' *'+slash
+            for prop, reject in (
+                    (b'aspect-ratio:16 '+note+b' '+slash+b' 9', False),
+                    (b'aspect-ratio'+note+b':auto'+note+b'16'+note+slash+note+b'9', False),
+                    (b'font:1rem '+note+b' '+slash+b' 1.5 sans-serif', False),
+                    (b'width:calc(100% '+note+b' '+slash+b' 2)', False),
+                    (b'grid-row:1'+note+slash+note+b'3', False),
+                    (b'aspect-ratio:16 '+bad+b' '+slash+b' 9', True),
+                    (b'font:1rem '+slash+bad+b'1.5 serif', True),
+                    (b'width:calc(100% '+slash+note+b' opt)', True),
+                    (b'aspect-ratio:16'+note+slash+note+b'9.svg', True),
+                    (b'other:16'+note+slash+note+b'9', True),
+                    (b'content:"'+note+b'"', True),
+                    (b'background:url("'+note+b'")', True),
+                    (b'background:url('+slash+b'*logo*'+slash+b')', True),
+                    (b'background:url(assets'+slash+b'*logo*'+slash+b'logo.svg)', False),
+                    (b'background:url("assets'+slash+b'*logo*'+slash+b'logo.svg")', False),
+                    (b'content:"label'+esc+b'" '+slash+b'*";aspect-ratio:16'+note+slash+b'9', False),
+                    (b'background:url("'+esc+b'2f '+b'*logo*'+slash+b'logo.svg")', True),
+                    (b'width:calc(100%'+note+slash+b'2);background:url('+path+b')', True)):
+                decl = prop+b';'
+                sheet = b'.card { '+decl+b' }'
+                add('css', b'css', sheet, reject)
+                add('html', b'html', b'<style>'+sheet+b'</style>', reject)
+                add('html', b'html', b"<i style='"+decl+b"'>Text</i>", reject)
             for filename, source, data, rejected in cases:
                 with self.subTest(data=source, filename=filename, boundary='source'):
                     (checkout/filename).write_bytes(source)

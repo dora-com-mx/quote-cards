@@ -95,13 +95,13 @@ def url_end(text, start, closer=None):
     return i if closer is None and i > scheme.end() else None
 
 
-def words(text, *, shell_escapes=True, shell=False):
+def words(text, *, shell_escapes=True, shell=False, operands=False):
     """Decode escapes while retaining boundaries for shell controls and assignments."""
     i = 0
     while i < len(text):
         start = i
         c = text[i]
-        if c == 60:
+        if not operands and c == 60:
             tag = html_tag(text, i)
             if tag:
                 i, values = tag
@@ -112,7 +112,7 @@ def words(text, *, shell_escapes=True, shell=False):
         # Only the delimited destination is protected, never its following word.
         prefix = 2 if text.startswith(b'](', i) else 1 if c in QUOTES + b'<' else 0
         closer = (41 if prefix == 2 else 62 if c == 60 else c) if prefix else None
-        end = url_end(text, i+prefix, closer)
+        end = None if operands else url_end(text, i+prefix, closer)
         # Quotation does not end a shell word. Consume any adjacent suffix
         # before deciding whether this is one URL or two operands.
         join_url = (end is not None and end < len(text) and (
@@ -121,7 +121,8 @@ def words(text, *, shell_escapes=True, shell=False):
             yield Word(start, end, text[start:end], 'url')
             i = end
             continue
-        if c in BREAK + b'=:[,`':
+        punctuation = b'' if operands else b'=:[,`'
+        if c in BREAK + punctuation:
             i += 1
             continue
         data = bytearray()
@@ -130,7 +131,7 @@ def words(text, *, shell_escapes=True, shell=False):
         quote = None
         while i < len(text):
             c = text[i]
-            if not quote and (c in BREAK or (not join_url and c in b'=:[,`') or (i > start and text.startswith(b'](', i))):
+            if not quote and (c in BREAK or (not join_url and c in punctuation) or (not operands and i > start and text.startswith(b'](', i))):
                 break
             if c == quote:
                 quote = None; i += 1; continue
@@ -637,10 +638,10 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None)
                 fragment = digits[0]; i = digits.end()
             else: break
             value.extend(fragment)
-        if names and ARITH_NAME.fullmatch(value): return i
+        if names and ARITH_NAME.fullmatch(value): return i, True
         if names and value in (b'+', b'-') and text.startswith(b'$', i):
             parameter = ARITH_PARAMETER.match(text, i) or ARITH_NAME.match(text, i+1)
-            if parameter: return parameter.end()
+            if parameter: return parameter.end(), False
         number = ARITH_NUMBER.fullmatch(value, int(value[:1] in (b'+', b'-')))
         if not number: return None
         if number[1]:
@@ -648,7 +649,7 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None)
             alphabet = b'0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_'
             if not 2 <= base <= 64: return None
             if any(c not in alphabet[:base] for c in (digits.lower() if base <= 36 else digits)): return None
-        return i
+        return i, False
 
     def braced_end(i, level):
         if level > 64: return None
@@ -667,7 +668,8 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None)
         elif text.startswith(b'$((', i): i = expression(i+3, b'))', level+1)
         else:
             if text[i:i+1] in (b'+', b'-'): i += 1
-            i = number_end(i)
+            atom = number_end(i)
+            i = atom[0] if atom else None
         return i+1 if i is not None and text.startswith(b'}', i) else None
 
     def quoted_operand_end(i, level):
@@ -676,6 +678,8 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None)
         if quote == b'"' and text[i:i+1] in (b'+', b'-'): i += 1
         if quote == b'"' and text.startswith(b'$((', i):
             i = expression(i+3, b'))', level+1)
+        elif quote == b'"' and substitution and text.startswith(b'$(', i):
+            i = view.logical(substitution(view.raw(i+1)+1, level+1))
         elif text.startswith(b'${', i):
             i = braced_end(i, level+1)
         elif parameter := ARITH_PARAMETER.match(text, i):
@@ -712,8 +716,7 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None)
             elif parameter := ARITH_PARAMETER.match(text, i):
                 i = parameter.end()
             elif (end := number_end(i, names=True)) is not None:
-                variable = bool(ARITH_NAME.fullmatch(text, i, end))
-                i = end
+                i, variable = end
                 if variable and text.startswith(b'[', i): i = expression(i+1, b']', level+1)
             elif text[i:i+1] in (b'"', b"'"):
                 i = quoted_operand_end(i, level)
@@ -820,11 +823,29 @@ def shell_block(text, name):
         boundary = True
         parens = 0
         command = bytearray()
+        command_position = True
+        has_ansi = False
         arithmetic = None
         heredocs = []
         def flush():
+            nonlocal has_ansi
+            if has_ansi:
+                # Check complete decoded operands before splitting prose punctuation.
+                for operand in words(bytes(command), shell=True, operands=True):
+                    if WINDOWS.search(operand.decoded): raise ValueError('decoded command path')
+                has_ansi = False
             if prose_words(bytes(command), name, shell=True): raise ValueError('command path')
             command.clear()
+        def parse_arithmetic(start):
+            nonlocal arithmetic
+            if arithmetic is None: arithmetic = ArithmeticView(text)
+            parsed = set(); nested = set()
+            def substitution(pos, level):
+                return frame(text, pos, level, nested, origin, close_paren=True)
+            end = arithmetic_view_end(arithmetic, start, depth+1, substitution=substitution, defaults=parsed)
+            if end is not None:
+                accepted.update(origin[pos] for pos in parsed); accepted.update(nested)
+            return end
         while i < len(text):
             c = text[i]
             if quote is None and boundary and c == 35:
@@ -833,7 +854,7 @@ def shell_block(text, name):
                 if prose(text[i+1:end], name): raise ValueError('comment path')
                 i = end; continue
             if quote is None and c == 10:
-                flush(); boundary = True; i += 1
+                flush(); boundary = command_position = True; i += 1
                 for delimiter, tabs, quoted in heredocs:
                     line = bytearray()
                     while i < len(text):
@@ -848,10 +869,22 @@ def shell_block(text, name):
                         # never exempt nested commands by treating them as literal prose.
                         if not quoted and any(mark in line for mark in (b'${', b'$(', b'`')):
                             raise ValueError('unsupported heredoc expansion')
-                        if prose(bytes(line), name, shell_escapes=False): raise ValueError('heredoc path')
+                        literal = bytes(line)
+                        # Quotes here are ordinary punctuation, not shell state.
+                        unquoted = literal.translate(bytes.maketrans(QUOTES, b'   '))
+                        if prose(literal, name, shell_escapes=False) or (unquoted != literal and
+                                prose(unquoted, name, shell_escapes=False)): raise ValueError('heredoc path')
                         line.clear()
                     else: raise ValueError('open heredoc')
                 heredocs.clear(); continue
+            if quote is None and command_position and c == 40:
+                second = joined_at(text,i+1)
+                if text.startswith(b'(', second):
+                    end = parse_arithmetic(second+1)
+                    if end is not None:
+                        command.extend(b'x'); boundary = command_position = False; i = end; continue
+            if quote is None and c not in b' \t' and not text.startswith(bytes([BS,10]), i):
+                command_position = c in b';&|('
             if quote is None and c == 60 and text.startswith(b'<', joined_at(text,i+1)):
                 pos = joined_at(text,joined_at(text,i+1)+1)
                 if text.startswith(b'<', pos):  # here-string, not a document
@@ -876,6 +909,7 @@ def shell_block(text, name):
                 i = after; continue  # process the quote without its locale marker
             if quote is None and c == 36 and text[after:after+1] == b"'":
                 literal, i = ansi_word(text, after+1)
+                has_ansi = True
                 # Requote decoded bytes; preserve adjacent word fragments.
                 command.extend(b'"'+re.sub(rb'(["\\$`])', rb'\\\1', literal)+b'"')
                 boundary = False; continue
@@ -883,13 +917,7 @@ def shell_block(text, name):
                 second = joined_at(text, after+1)
                 end = None
                 if text.startswith(b'(', second):
-                    if arithmetic is None: arithmetic = ArithmeticView(text)
-                    parsed = set(); nested = set()
-                    def substitution(pos, level):
-                        return frame(text, pos, level, nested, origin, close_paren=True)
-                    end = arithmetic_view_end(arithmetic, second+1, depth+1, substitution=substitution, defaults=parsed)
-                    if end is not None:
-                        accepted.update(origin[pos] for pos in parsed); accepted.update(nested)
+                    end = parse_arithmetic(second+1)
                 i = end if end is not None else frame(text, after+1, depth+1, accepted, origin, close_paren=True)
                 command.extend(b'x'); boundary = False; continue
             if quote != 39 and c == 96:

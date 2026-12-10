@@ -772,6 +772,34 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_literal_bodies_and_fragmented_shell_operands(self):
+        slash = bytes([47]); path = slash+b'fixture/demo'; esc = bytes([92])+b'x'
+        cases = []
+        def add(script, rejected=False):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        for dest, bad in ((path, True), (b'docs/demo', False),
+                          (b'C:'+bytes([92])+b'notes', True),
+                          (bytes([92,92])+b'host'+bytes([92])+b'share', True)):
+            add(b'cat <<\'Q\'\nUse 12" screws in '+dest+b'\nQ', bad)
+        suffix = b":$'"+esc+b"5cnotes'"
+        add(b"printf %s $'"+esc+b"43'"+suffix, True)
+        add(b"printf %s $'docs'"+suffix)
+        add(b"printf %s $'C' "+suffix)
+        for cmd in (b'(( n = 1 << 2 ))', b':; (( n = 1 << 2 ))',
+                    b'num=(2 2); printf %s "$((8 '+slash+b' n"um"[1]))"',
+                    b'num=2; printf %s "$((8 '+slash+b' n"um"++))"',
+                    b'printf %s "$((8 '+slash+b' "$(printf 2)"))"'):
+            add(cmd+b' # docs/demo'); add(cmd+b' # '+path, True)
+        add(b'printf %s "$((8 '+slash+b' "$(wc <'+path+b')"))"', True)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

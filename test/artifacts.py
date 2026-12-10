@@ -1082,6 +1082,25 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_literal_html_text_nodes(self):
+        cases = []
+        link = b'<a href="https://[::1]/a(b)/c?key=/value&amp;next=/other">'
+        for note, rejected in ((b'label&#34;&#47;sample&#47;notes', True),
+                               (b'label&#34;docs&#47;notes', False),
+                               (link, False), (b'12" '+link, False),
+                               (b'12" '+link+b'label&#34;&#47;sample', True),
+                               (b'12" '+link.replace(b'&amp;next', b'&#124;&#47;sample&amp;next'), True)):
+            for script in (b'# '+note, b"cat <<'END'\n"+note+b'\nEND'):
+                subprocess.run(['bash','-n'], input=script, check=True)
+                body = b'```bash\n'+script+b'\n```'
+                cases.append(('sample.md', body, body, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_literal_word_and_attribute_boundaries(self):
         cases = []
         url = b'https://example.test/guide'

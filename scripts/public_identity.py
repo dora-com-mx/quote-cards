@@ -23,8 +23,6 @@ ROUTES = {
 }
 WINDOWS = re.compile(rb'(?i)(?:\b[a-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+)')
 HTTP = re.compile(rb'https?:\x2f\x2f', re.I)
-# Collect the whole literal candidate; shell_literal_path classifies its fields.
-LITERAL_URL = re.compile(HTTP.pattern + rb'''[^\s\0"'`<>]+''', re.I)
 TAG_NAME = re.compile(rb'[A-Za-z][A-Za-z0-9:._-]*')
 ATTR = re.compile(rb'''[^\s"'=<>`\x2f]+''')
 
@@ -99,7 +97,7 @@ def url_end(text, start, closer):
     return i if closer is None and i > scheme.end() else None
 
 
-def words(text, *, shell_escapes=True, shell=False, operands=False, literal_urls=False):
+def words(text, *, shell_escapes=True, shell=False, operands=False):
     """Decode escapes while retaining boundaries for shell controls and assignments."""
     i = 0
     while i < len(text):
@@ -116,10 +114,7 @@ def words(text, *, shell_escapes=True, shell=False, operands=False, literal_urls
         # Only the delimited destination is protected, never its following word.
         prefix = 2 if text.startswith(b'](', i) else 1 if c in QUOTES + b'<' else 0
         closer = (41 if prefix == 2 else 62 if c == 60 else c) if prefix else None
-        if literal_urls and not prefix and (candidate := LITERAL_URL.match(text, i)):
-            end = candidate.end()
-        else:
-            end = None if operands else url_end(text, i+prefix, closer)
+        end = None if operands else url_end(text, i+prefix, closer)
         # Quotation does not end a shell word. Consume any adjacent suffix
         # before deciding whether this is one URL or two operands.
         join_url = (end is not None and end < len(text) and (
@@ -164,7 +159,7 @@ def semantic(value, name):
     return prose_words(value, name, shell_escapes=False)
 
 
-def prose(text, name, *, shell_escapes=True, literal_urls=False):
+def prose(text, name, *, shell_escapes=True):
     if S not in text and b'&' not in text and bytes([BS]) not in text:
         return False
     # Decode text nodes separately: references cannot manufacture markup or
@@ -176,35 +171,38 @@ def prose(text, name, *, shell_escapes=True, literal_urls=False):
             if not tag:
                 i += 1; continue
             node = text[start:i]; decoded = unentity(node)
-            if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes, literal_urls=literal_urls): return True
+            if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes): return True
             i = start = tag[0]
         node = text[start:]; decoded = unentity(node)
-        if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes, literal_urls=literal_urls): return True
-    return prose_words(text, name, shell_escapes=shell_escapes, literal_urls=literal_urls)
+        if decoded != node and prose_words(decoded, name, shell_escapes=shell_escapes): return True
+    return prose_words(text, name, shell_escapes=shell_escapes)
+
+
+def literal_text_node(node, name):
+    # Decode once, after identifying markup. Quotes (raw or decoded) are
+    # field separators in literal text, never delimiters for another parser.
+    value = unentity(node)
+    return bool(WINDOWS.search(value)) or shell_literal_path(value, name)
 
 
 def literal_prose(text, name):
-    # Keep the original view for quoted paths. Also check words independently:
-    # an inch mark in a comment or heredoc cannot quote the rest of the line.
-    if prose(text, name, shell_escapes=False, literal_urls=True): return True
-    if not any(q in text for q in QUOTES): return False
-    # Separate quotes in text only. Removing attribute quotes would reparse
-    # entity-encoded URL queries as raw prose instead of decoded attributes.
     start = i = 0
-    separated = bytearray()
     while (i := text.find(b'<', i)) >= 0:
         tag = html_tag(text, i)
         if not tag:
             i += 1; continue
-        separated.extend(text[start:i].translate(LITERAL_QUOTES))
-        separated.extend(text[i:tag[0]])
-        start = i = tag[0]
-    separated.extend(text[start:].translate(LITERAL_QUOTES))
-    return separated != text and prose(bytes(separated), name, shell_escapes=False, literal_urls=True)
+        if literal_text_node(text[start:i], name): return True
+        end, attrs = tag
+        for key, a, b in attrs:
+            value = unentity(text[a:b])
+            if WINDOWS.search(value): return True
+            if key == b'style' or key.startswith(b'on'):
+                if code(value, name, css=key == b'style'): return True
+            elif shell_literal_path(value, name) or semantic(value, name): return True
+        start = i = end
+    return literal_text_node(text[start:], name)
 
 
-# Quotes delimit literal prose fields but never open a new quoting layer.
-LITERAL_QUOTES = bytes.maketrans(QUOTES, b'   ')
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
@@ -240,14 +238,14 @@ def shell_literal_path(value, name):
     return False
 
 
-def prose_words(text, name, *, shell_escapes=True, shell=False, literal_urls=False):
-    for w in words(text, shell_escapes=shell_escapes, shell=shell, literal_urls=literal_urls):
+def prose_words(text, name, *, shell_escapes=True, shell=False):
+    for w in words(text, shell_escapes=shell_escapes, shell=shell):
         if WINDOWS.search(w.decoded): return True
         if w.context in ('css', 'js'):
             if code(w.decoded, name, css=w.context == 'css'): return True
             continue
         # Literal words, URL spans and decoded attributes share field boundaries.
-        if (literal_urls or shell and w.context != 'attribute') and shell_literal_path(w.decoded, name): return True
+        if shell and w.context != 'attribute' and shell_literal_path(w.decoded, name): return True
         if w.context == 'attribute':
             value = w.decoded
             if HTTP.match(value) and not any(c in SPACE for c in value): continue
@@ -258,7 +256,7 @@ def prose_words(text, name, *, shell_escapes=True, shell=False, literal_urls=Fal
         if not shell and w.context == 'quoted' and any(c in SPACE for c in w.decoded):
             # Preserve the existing quoted-prose interpretation outside shell.
             inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
-            if prose_words(inside, name, shell_escapes=shell_escapes, literal_urls=literal_urls): return True
+            if prose_words(inside, name, shell_escapes=shell_escapes): return True
         if not w.decoded.startswith(S):
             continue
         if w.decoded in ROUTES.get(name, ()):

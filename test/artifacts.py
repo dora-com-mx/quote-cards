@@ -542,6 +542,39 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, fixtures)
 
+    def test_shell_indirection_and_numeric_operands(self):
+        slash = bytes([47]); path = slash+b'private/notes'; join = bytes([92, 10])
+        cases = []
+        def add(cmd, rejected):
+            subprocess.run(['bash','-n'], input=cmd, check=True)
+            body = b'```bash\n'+cmd+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        printf = b"printf '%s' "
+        for ref in (b'_ref', b'__', b'ref2', b'1', join+b'_ref'):
+            for word, bad in ((path, True), (b'docs/notes', False)):
+                add(b'_ref=missing; '+printf+b'${!'+ref+b':-'+word+b'}', bad)
+        for word, bad in ((b'$"'+path+b'"', True), (b'$""'+path, True),
+                          (b'$'+join+b'"'+path+b'"', True), (b'$"docs/notes"', False),
+                          (b'prefix$"'+path+b'"', False)):
+            add(printf+b'${x:-'+word+b'}', bad)
+            add(printf+word, bad)
+        for expr, bad in ((b'"8" DIV 2', False), (b"'8' DIV 2", False),
+                          (br"$'\x38' DIV 2", False), (b'$"8" DIV 2', False),
+                          (b'8 DIV ${n:-2}', False), (b'8 DIV ${items[0]:+2}', False),
+                          (b'8 DIV ${1-2}', False), (b'8 DIV ${n:-${m:-"2"}}', False),
+                          (b'8 DIV ${n:-$((6 DIV 3))}', False),
+                          (b'8 DIV ${n:-'+path+b'}', True),
+                          (b'8 DIV ${n:-$"'+path+b'"}', True),
+                          (b'8 DIV ${n:-$(cat '+path+b')}', True),
+                          (b'"'+path+b'" DIV 2', True)):
+            add(printf+b'$(( '+expr.replace(b'DIV',slash)+b' ))', bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

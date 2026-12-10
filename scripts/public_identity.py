@@ -564,14 +564,62 @@ def ansi_word(text, i):
 
 ARITH_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
 ARITH_NUMBER = re.compile(rb'(?:([0-9]{1,2})#([0-9a-zA-Z@_]+)|0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
-ARITH_PARAMETER = re.compile(rb'\$(?:[0-9@*#?$!\-]|\{(?:[0-9]+|[@*#?$!\-])\})')
+ARITH_REF = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[@*#?$!\-]')
+ARITH_PARAMETER = re.compile(rb'\$[0-9@*#?$!\-]')
 ARITH_ASSIGN = re.compile(rb'(?:<<|>>|[+*%&|^-]|\x2f)?=(?!=)')
 ARITH_OPERATOR = re.compile(rb'\*\*|<<|>>|&&|\|\||[<>!=]=|[<>+*%&|^-]|\x2f')
 ARITH_GAP = re.compile(rb'(?:[ \t\n]|\\\n)*')
 
 
 def arithmetic_end(text, start, depth):
-    """Recognize a complete static arithmetic expansion, never shell commands."""
+    """Exempt only complete arithmetic tokens through the matching double close.
+
+    Atoms: integers (optionally quoted), names with arithmetic subscripts,
+    positional/special parameters, groups, and nested arithmetic. Braced
+    default/alternate/assignment/error words must be one numeric atom or
+    another such expansion, not arbitrary shell or an unparsed string.
+    Anything outside this bounded grammar goes back to shell inspection.
+    """
+    def number_end(i):
+        start = i
+        if text.startswith((b'$"', b"$'"), i): i += 1
+        quote = text[i:i+1]
+        if quote in (b'"', b"'"):
+            if i != start and quote == b"'":
+                value, end = ansi_word(text, i+1)
+            else:
+                end = text.find(quote, i+1)
+                if end < 0: return None
+                value, end = text[i+1:end], end+1
+            number = ARITH_NUMBER.fullmatch(value)
+        else:
+            number = ARITH_NUMBER.match(text, i)
+            end = number.end() if number else None
+        if not number: return None
+        if number[1]:
+            base = int(number[1]); digits = number[2]
+            alphabet = b'0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_'
+            if not 2 <= base <= 64: return None
+            if any(c not in alphabet[:base] for c in (digits.lower() if base <= 36 else digits)): return None
+        return end
+
+    def braced_end(i, level):
+        if level > 64: return None
+        ref = ARITH_REF.match(text, i+2)
+        if not ref: return None
+        i = ref.end()
+        if text.startswith(b'[', i) and ARITH_NAME.fullmatch(ref[0]):
+            i = expression(i+1, b']', level+1)
+            if i is None: return None
+        if text.startswith(b'}', i): return i+1
+        if text.startswith(b':', i): i += 1
+        if text[i:i+1] not in (b'-', b'+', b'=', b'?'): return None
+        i += 1
+        if text.startswith(b'${', i): i = braced_end(i, level+1)
+        elif text.startswith(b'$((', i): i = expression(i+3, b'))', level+1)
+        else: i = number_end(i)
+        return i+1 if i is not None and text.startswith(b'}', i) else None
+
     def expression(i, close, level):
         if level > 64: return None
         assignment_start = True  # start of an expression, RHS, or comma item
@@ -588,28 +636,18 @@ def arithmetic_end(text, start, depth):
                 i = expression(i+3, b'))', level+1)
             elif text.startswith(b'(', i):
                 i = expression(i+1, b')', level+1)
+            elif text.startswith(b'${', i):
+                i = braced_end(i, level+1)
             elif parameter := ARITH_PARAMETER.match(text, i):
                 i = parameter.end()
+            elif (end := number_end(i)) is not None:
+                i = end
             else:
-                number = ARITH_NUMBER.match(text, i)
-                if number:
-                    if number[1]:
-                        base = int(number[1]); digits = number[2]
-                        if not 2 <= base <= 64: return None
-                        alphabet = b'0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_'
-                        if any(c not in alphabet[:base] for c in (digits.lower() if base <= 36 else digits)): return None
-                    i = number.end()
-                else:
-                    braced = text.startswith(b'${', i)
-                    var = ARITH_NAME.match(text, i+(2 if braced else int(text.startswith(b'$', i))))
-                    if not var: return None
-                    variable = var.start() == i
-                    i = var.end()
-                    if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
-                    if i is None: return None
-                    if braced:
-                        if not text.startswith(b'}', i): return None
-                        i += 1
+                var = ARITH_NAME.match(text, i+int(text.startswith(b'$', i)))
+                if not var: return None
+                variable = var.start() == i
+                i = var.end()
+                if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
             if i is None: return None
             i = ARITH_GAP.match(text, i).end()
             if update and not variable: return None
@@ -643,8 +681,9 @@ def joined_at(text, i):
 def parameter_path(text, i):
     """Inspect a parameter operator's word without skipping nested expansions."""
     i = joined_at(text, i+1)  # after the opening brace
-    if text[i:i+1] in (b'!', b'#') and text[i+1:i+2].isalnum():
-        i = joined_at(text, i+1)
+    after = joined_at(text, i+1)
+    if text[i:i+1] in (b'!', b'#') and (text[after:after+1].isalnum() or text.startswith(b'_', after)):
+        i = after
     if text[i:i+1].isalnum() or text.startswith(b'_', i):
         while text[i:i+1].isalnum() or text.startswith(b'_', i): i = joined_at(text, i+1)
     elif text[i:i+1] in (b'@', b'*', b'#', b'?', b'$', b'!', b'-'):
@@ -673,6 +712,8 @@ def parameter_path(text, i):
             value, i = ansi_word(text, after+1)
             if value: return value.startswith(S)
             i = joined_at(text, i)
+        elif text.startswith(b'$', i) and text.startswith(b'"', after):
+            i = after  # locale quote: inspect the untranslated source word
         elif text[i:i+1] in (b'"', b"'"):
             quote = text[i:i+1]
             start = after if quote == b'"' else i+1
@@ -707,6 +748,8 @@ def shell_block(text, name):
                 after = joined_at(text, after)
             if quote != 39 and c == 36 and text.startswith(b'{', after) and parameter_path(text, after):
                 raise ValueError('parameter word path')
+            if quote is None and c == 36 and text.startswith(b'"', after):
+                i = after; continue  # process the quote without its locale marker
             if quote is None and c == 36 and text[after:after+1] == b"'":
                 literal, i = ansi_word(text, after+1)
                 # Requote decoded bytes; preserve adjacent word fragments.

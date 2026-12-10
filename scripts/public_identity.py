@@ -260,7 +260,9 @@ def property_end(text, i):
             while i < len(text) and 128 <= text[i] < 192:
                 value += text[i:i+1]; i += 1
                 if len(value) > 4: return None
-        if not NAME_RUN.fullmatch(value): return None
+        # Escaped punctuation is identifier data, not a math delimiter.
+        # Do not consume a path separator or an invalid escaped newline.
+        if not value or value in (S, bytes([BS]), b'\f'): return None
         try: value.decode('utf-8')
         except UnicodeDecodeError: return None
     return i if i > start else None
@@ -423,6 +425,9 @@ def code(text, name, css=False):
                 calc = calc_end(text, i)
                 if calc:
                     i = calc; continue
+        if css and c == BS:
+            esc = CSS_ESCAPE.match(text, i)
+            if esc and decode_literal(esc[0], css=True) == S: return True
         if css and CSS_URL.match(text, i):
             try: value, i = css_url(text, i+4)
             except ValueError: return True
@@ -559,6 +564,53 @@ def ansi_word(text, i):
     return b'"'+re.sub(rb'(["\\$`])', rb'\\\1', raw)+b'"', i+1
 
 
+ARITH_NAME = re.compile(rb'[A-Za-z_][A-Za-z_0-9]*')
+ARITH_NUMBER = re.compile(rb'(?:([0-9]{1,2})#([0-9a-zA-Z@_]+)|0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
+ARITH_GAP = re.compile(rb'(?:[ \t\n]|\\\n)*')
+
+
+def arithmetic_end(text, start, depth):
+    """Recognize a complete static arithmetic expansion, never shell commands."""
+    def expression(i, close, level):
+        if level > 64: return None
+        while True:
+            i = ARITH_GAP.match(text, i).end()
+            while text[i:i+1] in (b'+', b'-', b'~', b'!'):
+                i = ARITH_GAP.match(text, i+1).end()
+            if text.startswith(b'$((', i):
+                i = expression(i+3, b'))', level+1)
+            elif text.startswith(b'(', i):
+                i = expression(i+1, b')', level+1)
+            else:
+                number = ARITH_NUMBER.match(text, i)
+                if number:
+                    if number[1]:
+                        base = int(number[1]); digits = number[2]
+                        if not 2 <= base <= 64: return None
+                        alphabet = b'0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_'
+                        if any(c not in alphabet[:base] for c in (digits.lower() if base <= 36 else digits)): return None
+                    i = number.end()
+                else:
+                    braced = text.startswith(b'${', i)
+                    var = ARITH_NAME.match(text, i+(2 if braced else int(text.startswith(b'$', i))))
+                    if not var: return None
+                    i = var.end()
+                    if text.startswith(b'[', i): i = expression(i+1, b']', level+1)
+                    if i is None: return None
+                    if braced:
+                        if not text.startswith(b'}', i): return None
+                        i += 1
+            if i is None: return None
+            i = ARITH_GAP.match(text, i).end()
+            if text.startswith(close, i): return i+len(close)
+            if text[i:i+1] not in (b'+', b'-', b'*', S, b'%'): return None
+            i += 1
+    return expression(start, b'))', depth)
+
+
+PARAM_WORD = re.compile(rb"\$\{(?:[A-Za-z_][A-Za-z_0-9]*|[0-9]+):?[-+=?][\"']?\x2f")
+
+
 def shell_block(text, name):
     def frame(i, depth):
         if depth > 64: raise ValueError('shell nesting')
@@ -582,11 +634,16 @@ def shell_block(text, name):
             after = i+1
             if quote != 39 and c == 36:
                 while text.startswith(bytes([BS, 10]), after): after += 2
+            if quote != 39 and c == 36 and PARAM_WORD.match(text, i):
+                raise ValueError('parameter word path')
             if quote is None and c == 36 and text[after:after+1] == b"'":
                 literal, i = ansi_word(text, after+1)
                 command.extend(literal); boundary = False; continue
             if quote != 39 and c == 36 and text[after:after+1] == b'(':
-                i = frame(after+1, depth+1)
+                second = after+1
+                while text.startswith(bytes([BS, 10]), second): second += 2
+                end = arithmetic_end(text, second+1, depth+1) if text.startswith(b'(', second) else None
+                i = end if end is not None else frame(after+1, depth+1)
                 command.extend(b'x'); boundary = False; continue
             if c == BS and quote != 39 and i+1 < len(text):
                 if text[i+1] == 10:

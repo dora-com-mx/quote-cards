@@ -407,6 +407,52 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename, checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_arithmetic_and_identifier_grammar(self):
+        cases = []
+        slash = bytes([47]); path = slash + b'private' + slash + b'notes'
+        arithmetic = b'printf "%s" "$((12 DIV 3))"'
+        for lang in (b'bash', b'sh', b'shell'):
+            for command, bad in (
+                (arithmetic, False),
+                (b'echo "$(( (total + $offset) DIV -(${divisor} DIV 2) ))"', False),
+                (b'echo $((items[i DIV 2] DIV ${weights[$j]}))', False),
+                (b'echo $((16#ff DIV 0xA + 64#_ DIV 010 + 2#101 DIV +2))', False),
+                (b'echo "$(echo $((8 DIV $((6 DIV 3)))))"', False),
+                (arithmetic.replace(b'((', b'('+bytes([92,10])+b'('), False),
+                (arithmetic+b' # config: '+path, True),
+                (b'echo "${x:-'+path+b'}"', True),
+                (b'echo "${x:-docs/notes}"', False),
+                (b'echo $((cat '+path+b'); echo ok)', True),
+                (arithmetic+b' # config: docs/notes', False),
+                (b'echo "$( ( cat '+path+b' ) )"', True),
+                (b'echo "$(( 8 DIV $(cat '+path+b') ))"', True),
+                (b'echo $((8 DIV 2)) '+path, True),
+                (b"printf '%s' 'read "+path+b" after $((8 DIV 2))'", True),
+                (b'echo '+path+b'$((8 DIV 2))', True)):
+                command = command.replace(b'DIV', slash)
+                subprocess.run(['bash','-n'], input=command, check=True)
+                data=b'```'+lang+b'\n'+command+b'\n```'
+                cases.append(('sample.md',data,data,bad))
+        for prop, extra, bad in (
+            (br'--layout\.wide', b'', False), (br'--grid\[3\]', b'', False),
+            (br'--\31 2\.wide', b'', False), (br'--layout\2e wide', b'', False),
+            (br'--layout\/private', b'', True), (br'--grid\2f private', b'', True),
+            (br'--layout\.wide', br';other:\2f private', True),
+            (br'--layout\.wide', b';background:url('+path+b')', True),
+            (br'--layout\.wide,'+path, b'', True)):
+            decl=b'width:calc(max(2px,var('+prop+b')) '+slash+b' 2)'+extra
+            css=b'.card{'+decl+b'}'
+            for ext,body in [('css',css),('html',b'<style>'+css+b'</style>'),
+                             ('html',b'<i style="'+decl+b'">ok</i>')]:
+                cases.append(('sample.'+ext,body,b'```'+ext.encode()+b'\n'+body+b'\n```',bad))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)
+            (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout,cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

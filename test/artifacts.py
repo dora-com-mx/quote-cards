@@ -800,6 +800,37 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_control_position_shifts_and_quoted_backticks(self):
+        path = bytes([47])+b'private/notes'; relative = b'docs/demo'
+        shift = b'(( n = 1 << 2 ))'; cases = []
+        def add(script, rejected=False):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            body = b'```bash\n'+script+b'\n```'
+            cases.append(('sample.md', body, body, rejected))
+        for script in (b'if '+shift+b'; then :; fi', b'while '+shift+b'; do break; done',
+                       b'{ '+shift+b'; }', b'! '+shift, b'until '+shift+b'; do :; done',
+                       b'if false; then :; elif '+shift+b'; then :; fi',
+                       b'if true; then '+shift+b'; else '+shift+b'; fi',
+                       b'for n in 1; do '+shift+b'; done', b'time '+shift,
+                       b'for (( n = 1 << 2; n; n-- )); do :; done'):
+            add(script+b' # '+relative); add(script+b' # '+path, True)
+        def division(cmd): return b'printf %s "$((16 '+bytes([47])+b' "`'+cmd+b'`"))"'
+        add(division(b'printf 2'))
+        for dest, bad in ((relative, False), (path, True)):
+            add(division(b'wc <'+dest), bad)
+            add(division(b'printf 2 # '+dest+b'\n'), bad)
+            add(division(b'printf 2')+b' >'+dest, bad)
+            add(b'while cat <<\'END\'\n(( n = 1 << 2 )); notes: '+dest+b'\nEND\ndo break; done', bad)
+            add(division(b'printf %s '+bytes([92])+b'`wc <'+dest+bytes([92])+b'`'), bad)
+            add(division(b'wc <'+bytes([92])+b'"'+dest+bytes([92])+b'"'), bad)
+            add(b'if cat <<END\nnotes: '+dest+b'\nEND\nthen :; fi', bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def check_identity_cases(self, checkout, cases):
         for filename, source, data, rejected in cases:
             with self.subTest(data=source, filename=filename, boundary='source'):

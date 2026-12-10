@@ -604,7 +604,7 @@ def arithmetic_end(text, start, depth):
     return arithmetic_view_end(ArithmeticView(text), start, depth)
 
 
-def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None):
+def arithmetic_view_end(view, start, depth, *, substitution=None, backtick=None, defaults=None, for_header=False):
     """Exempt only complete arithmetic tokens through the matching double close.
 
     Atoms: integers (optionally quoted), names with arithmetic subscripts,
@@ -680,6 +680,8 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None)
             i = expression(i+3, b'))', level+1)
         elif quote == b'"' and substitution and text.startswith(b'$(', i):
             i = view.logical(substitution(view.raw(i+1)+1, level+1))
+        elif quote == b'"' and backtick and text.startswith(b'`', i):
+            i = view.logical(backtick(view.raw(i), level+1))
         elif text.startswith(b'${', i):
             i = braced_end(i, level+1)
         elif parameter := ARITH_PARAMETER.match(text, i):
@@ -748,7 +750,14 @@ def arithmetic_view_end(view, start, depth, *, substitution=None, defaults=None)
             operator = ARITH_OPERATOR.match(text, i)
             if not operator: return None
             i = operator.end()
-    end = expression(view.logical(start), b'))', depth)
+    end = view.logical(start)
+    if for_header:
+        # Exactly three (possibly empty) clauses, not a general semicolon operator.
+        for delimiter in (b';', b';', b'))'):
+            end = ARITH_GAP.match(text, end).end()
+            end = end+len(delimiter) if text.startswith(delimiter, end) else expression(end, delimiter, depth)
+            if end is None: return None
+    else: end = expression(end, b'))', depth)
     if end is not None and defaults is not None: defaults.update(colon_positions)
     return None if end is None else view.raw(end-1)+1
 
@@ -811,6 +820,8 @@ def continued_default(text, match):
 
 
 HEREDOC_WORD = re.compile(rb"(?:[a-zA-Z0-9_]+|'[a-zA-Z0-9_]*'|\"[a-zA-Z0-9_]*\"|\\[a-zA-Z0-9_]+)+")
+COMMAND_PREFIX = re.compile(rb'(?:if|elif|then|else|while|until|do|time|!|\{)(?=[ \t(])')
+FOR_HEADER = re.compile(rb'for[ \t]*(?=\()')
 
 
 def shell_block(text, name):
@@ -836,13 +847,27 @@ def shell_block(text, name):
                 has_ansi = False
             if prose_words(bytes(command), name, shell=True): raise ValueError('command path')
             command.clear()
-        def parse_arithmetic(start):
+        def scan_backtick(i, level, target, quoted):
+            # Remove one legacy escape layer, retaining original byte positions.
+            body = bytearray(); positions = []; i += 1
+            while i < len(text) and text[i] != 96:
+                if text[i] == BS and i+1 < len(text):
+                    following = text[i+1]
+                    if following == 10: i += 2; continue
+                    if following in (36, 96, BS) or (quoted and following == 34): i += 1
+                positions.append(origin[i]); body.append(text[i]); i += 1
+            if i == len(text): raise ValueError('open backtick')
+            frame(bytes(body), 0, level, target, positions)
+            return i+1
+        def parse_arithmetic(start, *, for_header=False):
             nonlocal arithmetic
             if arithmetic is None: arithmetic = ArithmeticView(text)
             parsed = set(); nested = set()
             def substitution(pos, level):
                 return frame(text, pos, level, nested, origin, close_paren=True)
-            end = arithmetic_view_end(arithmetic, start, depth+1, substitution=substitution, defaults=parsed)
+            end = arithmetic_view_end(arithmetic, start, depth+1, substitution=substitution,
+                                      backtick=lambda pos, level: scan_backtick(pos, level, nested, True),
+                                      defaults=parsed, for_header=for_header)
             if end is not None:
                 accepted.update(origin[pos] for pos in parsed); accepted.update(nested)
             return end
@@ -877,10 +902,14 @@ def shell_block(text, name):
                         line.clear()
                     else: raise ValueError('open heredoc')
                 heredocs.clear(); continue
-            if quote is None and command_position and c == 40:
-                second = joined_at(text,i+1)
+            if quote is None and command_position and (prefix := COMMAND_PREFIX.match(text, i)):
+                command.extend(prefix[0]); i = prefix.end(); boundary = False; continue
+            header = FOR_HEADER.match(text, i) if quote is None and command_position and c == 102 else None
+            if header or (quote is None and command_position and c == 40):
+                opening = header.end() if header else i
+                second = joined_at(text, opening+1)
                 if text.startswith(b'(', second):
-                    end = parse_arithmetic(second+1)
+                    end = parse_arithmetic(second+1, for_header=bool(header))
                     if end is not None:
                         command.extend(b'x'); boundary = command_position = False; i = end; continue
             if quote is None and c not in b' \t' and not text.startswith(bytes([BS,10]), i):
@@ -921,18 +950,8 @@ def shell_block(text, name):
                 i = end if end is not None else frame(text, after+1, depth+1, accepted, origin, close_paren=True)
                 command.extend(b'x'); boundary = False; continue
             if quote != 39 and c == 96:
-                # Remove one legacy substitution escape layer, then scan its
-                # command with independent quote/comment/redirection state.
-                body = bytearray(); positions = []; i += 1
-                while i < len(text) and text[i] != 96:
-                    if text[i] == BS and i+1 < len(text):
-                        following = text[i+1]
-                        if following == 10: i += 2; continue
-                        if following in (36, 96, BS) or (quote == 34 and following == 34): i += 1
-                    positions.append(origin[i]); body.append(text[i]); i += 1
-                if i == len(text): raise ValueError('open backtick')
-                frame(bytes(body), 0, depth+1, accepted, positions)
-                command.extend(b'x'); boundary = False; i += 1; continue
+                i = scan_backtick(i, depth+1, accepted, quote == 34)
+                command.extend(b'x'); boundary = False; continue
             if c == BS and quote != 39 and i+1 < len(text):
                 if text[i+1] == 10:
                     i += 2; continue

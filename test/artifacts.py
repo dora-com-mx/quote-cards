@@ -330,31 +330,68 @@ class Archives(unittest.TestCase):
                 add('css', b'css', sheet, reject)
                 add('html', b'html', b'<style>'+sheet+b'</style>', reject)
                 add('html', b'html', b"<i style='"+decl+b"'>Text</i>", reject)
-            for filename, source, data, rejected in cases:
-                with self.subTest(data=source, filename=filename, boundary='source'):
-                    (checkout/filename).write_bytes(source)
-                    proc=subprocess.run([sys.executable,'-B','scripts/public_identity.py',filename],cwd=checkout,capture_output=True)
-                    self.assertEqual(proc.returncode != 0,rejected,proc.stderr)
-                    if rejected:self.assertIn(('non-public identity: '+filename).encode(),proc.stderr)
-                with self.subTest(data=data, boundary='TGZ'):
-                    package_read=package_bytes
-                    def member(path):
-                        return data if path=='package/README.md' else package_read(path)
-                    with patch('artifacts.package_bytes',side_effect=member):
-                        buf=io.BytesIO()
-                        with tarfile.open(fileobj=io.BytesIO(self.pack)) as src, tarfile.open(fileobj=buf,mode='w:gz') as dest:
-                            for entry in src:
-                                payload=member(entry.name); entry.size=len(payload); dest.addfile(entry,io.BytesIO(payload))
-                        if rejected:
-                            with self.assertRaisesRegex(ValueError,'non-public identity: package/README'):check_pack(buf.getvalue())
-                        else:check_pack(buf.getvalue())
-                with self.subTest(data=data, boundary='ZIP'):
-                    files=kit_files(); files[KIT+'/'+'README.md']=data
-                    with patch('artifacts.kit_files',return_value=files):
-                        buf=io.BytesIO(); build_kit(buf)
-                        if rejected:
-                            with self.assertRaisesRegex(ValueError,'non-public identity: '+KIT):check_zip(buf.getvalue())
-                        else:check_zip(buf.getvalue())
+            self.check_identity_cases(checkout, cases)
+
+    def test_multiline_shell_and_unicode_var(self):
+        path = bytes([47]) + b'release-notes.txt'
+        divide = bytes([47]) + b' 2'
+        newline = b'\n'
+        continuation = bytes([92]) + newline
+        cases = []
+        for lang in (b'sh', b'bash', b'shell'):
+            for quote in (b"'", b'"'):
+                closing = b'echo ' + quote + b'first' + newline + b'second' + quote
+                for command, reject in (
+                        (closing + b' # config is ' + path, True),
+                        (closing + b' # config is docs/readme', False),
+                        (closing + b"#'literal " + path + b"'", True),  # quoted example policy
+                        (closing.replace(b'echo ', b'echo prefix') + b"#'literal " + path + b"'", False),
+                        (closing + b';# config is ' + path, True),
+                        (b'echo ' + continuation + b"# renderer's config is " + path, True),
+                        (b'echo prefix' + continuation + b"#'literal " + path + b"'", False)):
+                    data = b'```' + lang + newline + command + b'\n```'
+                    cases.append(('sample.md', data, data, reject))
+        for prop, extra, reject in (
+                ('--ancho-máximo'.encode(), b'', False), ('--幅🟢'.encode(), b'', False),
+                (b'--bad\xff', b'', True), ('--má x'.encode(), b'', True),
+                ('--má'.encode() + path, b'', True),
+                ('--má'.encode(), b';background:url(' + path + b')', True)):
+            css = b'.card {width:calc(var(' + prop + b') ' + divide + b')' + extra + b'}'
+            cases.append(('sample.css', css, b'```css\n' + css + b'\n```', reject))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp)
+            (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json', checkout/'package.json')
+            for filename in ('public_identity.py', 'artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename, checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
+    def check_identity_cases(self, checkout, cases):
+        for filename, source, data, rejected in cases:
+            with self.subTest(data=source, filename=filename, boundary='source'):
+                (checkout/filename).write_bytes(source)
+                proc=subprocess.run([sys.executable,'-B','scripts/public_identity.py',filename],cwd=checkout,capture_output=True)
+                self.assertEqual(proc.returncode != 0,rejected,proc.stderr)
+                if rejected:self.assertIn(('non-public identity: '+filename).encode(),proc.stderr)
+            with self.subTest(data=data, boundary='TGZ'):
+                package_read=package_bytes
+                def member(path):
+                    return data if path=='package/README.md' else package_read(path)
+                with patch('artifacts.package_bytes',side_effect=member):
+                    buf=io.BytesIO()
+                    with tarfile.open(fileobj=io.BytesIO(self.pack)) as src, tarfile.open(fileobj=buf,mode='w:gz') as dest:
+                        for entry in src:
+                            payload=member(entry.name); entry.size=len(payload); dest.addfile(entry,io.BytesIO(payload))
+                    if rejected:
+                        with self.assertRaisesRegex(ValueError,'non-public identity: package/README'):check_pack(buf.getvalue())
+                    else:check_pack(buf.getvalue())
+            with self.subTest(data=data, boundary='ZIP'):
+                files=kit_files(); files[KIT+'/'+'README.md']=data
+                with patch('artifacts.kit_files',return_value=files):
+                    buf=io.BytesIO(); build_kit(buf)
+                    if rejected:
+                        with self.assertRaisesRegex(ValueError,'non-public identity: '+KIT):check_zip(buf.getvalue())
+                    else:check_zip(buf.getvalue())
 
     def test_decoded_archive_members(self):
         slash_escape = bytes([92])

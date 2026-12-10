@@ -238,7 +238,7 @@ ASPECT = re.compile(rb'aspect-ratio\s*:\s*(?:auto\s+)?' + CSS_NUMBER + rb'\s*\x2
                     + rb'(?=\s|[;}!]|\x2f\*|$)', re.I)
 MATH_START = re.compile(rb'(calc|min|max|clamp|var)\(', re.I)
 MATH_VALUE = re.compile(rb'-?' + CSS_NUMBER + rb'(?:[a-z]+|%)?', re.I)
-CUSTOM_PROPERTY = re.compile(rb'--[\w-]+')
+CUSTOM_PROPERTY = re.compile(rb'--[\w\x80-\xff-]+')
 
 
 def calc_end(text, start):
@@ -260,6 +260,9 @@ def calc_end(text, start):
                 if kind == b'var':
                     prop = CUSTOM_PROPERTY.match(text, i)
                     if not prop: return None
+                    # Keep byte offsets; only valid UTF-8 extends an ASCII name.
+                    try: prop[0].decode('utf-8')
+                    except UnicodeDecodeError: return None
                     i = gap(prop.end())
                     if text[i:i+1] == b',': i = expression(i+1, depth+1)
                 else:
@@ -511,24 +514,38 @@ def html_source(text, name):
 RAW_CLOSE = {tag: re.compile(b'<' + S + tag + rb'\s*>', re.I) for tag in (b'script', b'style')}
 
 
-def shell_line(line, name):
-    # A hash begins a comment only at the start of an unquoted shell word.
+def shell_block(text, name):
+    # Scan one fence: only unquoted newlines end commands. Keep comment
+    # prose separate, and remove continuations without starting a new word.
     quote = None
     boundary = True
+    command = bytearray()
     i = 0
-    while i < len(line):
-        c = line[i]
+    while i < len(text):
+        c = text[i]
         if quote is None and boundary and c == 35:
-            return prose_words(line[:i], name, shell=True) or prose(line[i+1:], name)
-        if c == BS and quote != 39:
-            i += 2; boundary = False; continue
+            end = text.find(b'\n', i)
+            if end < 0: end = len(text)
+            if prose(text[i+1:end], name): return True
+            i = end
+            continue
+        if quote is None and c == 10:
+            if prose_words(bytes(command), name, shell=True): return True
+            command.clear(); boundary = True; i += 1
+            continue
+        if c == BS and quote != 39 and i+1 < len(text):
+            if text[i+1] == 10:
+                i += 2
+                continue
+            command.extend(text[i:i+2]); i += 2; boundary = False
+            continue
+        command.append(c)
         if quote is not None:
             if c == quote: quote = None
         elif c in QUOTES[:2]: quote = c
         boundary = quote is None and c in BREAK
         i += 1
-    return prose_words(line, name, shell=True)
-
+    return prose_words(bytes(command), name, shell=True)
 
 def fenced(text, name, lang):
     if lang == b'json': return json_source(text, name)
@@ -537,7 +554,7 @@ def fenced(text, name, lang):
     if lang in (b'py', b'python'): return python_source(text, name)
     if lang == b'css': return code(text, name, css=True)
     if lang in (b'sh', b'shell', b'bash'):
-        return any(shell_line(line, name) for line in text.splitlines())
+        return shell_block(text, name)
     for line in text.splitlines():
 
         if prose(line, name): return True

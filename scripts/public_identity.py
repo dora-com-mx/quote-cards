@@ -74,19 +74,25 @@ def url_field_end(text, i, *, prose_syntax=False):
     # Brackets around an IP literal belong to the authority, not prose.
     host = BRACKETED_HOST.match(text, i)
     if host: i = host.end()
+    in_path = False
     depth = 0
     in_query = in_fragment = False
     while i < len(text) and text[i] not in SPACE + QUOTES + b'<>|,[]':
         c = text[i]
         if prose_syntax and c == BS and i+1 < len(text) and text[i+1] not in SPACE:
             i += 2; continue
-        if c == ord('#'):
+        if c == S[0] and not in_query and not in_fragment:
+            in_path = True
+        elif c == ord('#'):
             in_fragment = True
             in_query = False
         elif c == ord('?') and not in_fragment:
             in_query = True
         elif c == ord(';') or (prose_syntax and c == ord('&')):
-            if not in_query or not QUERY_PARAMETER.match(text, i+1): break
+            if in_query:
+                if not QUERY_PARAMETER.match(text, i+1): break
+            elif not (c == ord(';') and in_path and not in_fragment and PATH_PARAMETER.match(text, i+1)):
+                break
         if c == 40: depth += 1
         elif c == 41:
             if not depth: break
@@ -188,16 +194,37 @@ def semantic(value, name):
     return prose_words(value, name, shell_escapes=False)
 
 
-def prose(text, name, *, shell_escapes=True, bare_prose=False):
+INLINE_COMMAND = re.compile(rb'python3[ \t]+scripts/[\w.-]+\.py(?:[ \t]|$)')
+
+
+def inline_delimiters(text):
+    # Index the next whole, unescaped run of the same width. An unmatched
+    # opener must not consume a later, independently matched pair.
+    spans = {}; previous = {}
+    for run in re.finditer(rb'(`+)', text):
+        a, b = run.span(); pos = a
+        while pos and text[pos-1] == BS: pos -= 1
+        if (a-pos) % 2: continue
+        width = b-a
+        if width in previous: spans[previous[width]] = (a, b)
+        previous[width] = b
+    return spans
+
+
+def prose(text, name, *, shell_escapes=True, bare_prose=False, markdown=False):
     if S not in text and b'&' not in text and bytes([BS]) not in text:
         return False
     if bare_prose:
         def node(value, name):
             value = normalize_field_space(value)
             # Tokenization splits drive colons and consumes UNC backslashes.
-            return (bool(WINDOWS.search(value)) or b'file:'+S*2 in value.lower() or
-                    prose_words(value, name, shell_escapes=shell_escapes, bare_prose=True))
-        return scan_prose_nodes(text, name, node)
+            if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
+            # Quotes in a decoded text node separate fields, even after a
+            # backslash. Never pass them to the shell-aware word tokenizer.
+            for field in re.split(rb'''["'`]''', value):
+                if prose_words(field, name, shell_escapes=shell_escapes, bare_prose=True): return True
+            return False
+        return scan_prose_nodes(text, name, lambda raw, n: node(unentity(raw), n), markdown=markdown)
     # Decode text nodes separately: references cannot manufacture markup or
     # quote delimiters in an already parsed attribute.
     if b'&' in text:
@@ -220,17 +247,31 @@ def literal_fields(value, name):
 
 
 def literal_prose(text, name):
-    return scan_prose_nodes(text, name, literal_fields)
+    return scan_prose_nodes(text, name, lambda raw, n: literal_fields(unentity(raw), n))
 
 
-def scan_prose_nodes(text, name, scan_node):
-    """Split raw markup first, then inspect each decoded node or attribute once."""
+def scan_prose_nodes(text, name, scan_node, *, markdown=False):
+    """A complete raw code span owns its contents, as does a complete tag."""
     start = i = 0
-    while (i := text.find(b'<', i)) >= 0:
+    spans = inline_delimiters(text) if markdown else {}
+    markers = re.compile(rb'<|`+' if spans else rb'<')
+    while marker := markers.search(text, i):
+        i = marker.start()
+        if text[i] == 96:
+            i = marker.end()
+            if i not in spans: continue
+            close, end = spans[i]
+            if scan_node(text[start:marker.start()], name): return True
+            content = text[i:close]; command = content.strip()
+            if INLINE_COMMAND.match(command):
+                if shell_block(command, name): return True
+            elif scan_node(content, name): return True
+            start = i = end
+            continue
         tag = html_tag(text, i)
         if not tag:
             i += 1; continue
-        if scan_node(unentity(text[start:i]), name): return True
+        if scan_node(text[start:i], name): return True
         end, attrs = tag
         for key, a, b in attrs:
             value = unentity(text[a:b])
@@ -238,11 +279,12 @@ def scan_prose_nodes(text, name, scan_node):
                 if WINDOWS.search(value) or code(value, name, css=key == b'style'): return True
             elif literal_fields(value, name): return True
         start = i = end
-    return scan_node(unentity(text[start:]), name)
+    return scan_node(text[start:], name)
 
 
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
 QUERY_PARAMETER = re.compile(rb'[A-Za-z0-9._~%-]+=')
+PATH_PARAMETER = re.compile(rb'(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+(?=\?)')
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
 
@@ -290,8 +332,7 @@ def prose_words(text, name, *, shell_escapes=True, shell=False, bare_prose=False
             continue
         if not shell and w.context == 'quoted' and any(c in SPACE for c in w.decoded):
             # Preserve the existing quoted-prose interpretation outside shell.
-            inside = re.sub(rb'\$\(([^()]*)\)', rb' \1 x', w.decoded)
-            if prose_words(inside, name, shell_escapes=shell_escapes, bare_prose=bare_prose): return True
+            if prose_words(w.decoded, name, shell_escapes=shell_escapes, bare_prose=bare_prose): return True
         if not w.decoded.startswith(S):
             continue
         if w.decoded in ROUTES.get(name, ()):
@@ -1105,10 +1146,13 @@ def shell_block(text, name):
                 if text.startswith(b'(', second):
                     end = parse_arithmetic(second+1)
                 i = end if end is not None else frame(text, after+1, depth+1, accepted, origin, close_paren=True, view=view)
+                if end is None and not text[after+1:i-1].strip(): continue
                 command.extend(b'x'); boundary = False; continue
             if quote != 39 and c == 96:
+                start = i+1
                 i = scan_backtick(i, depth+1, accepted, quote == 34)
-                command.extend(b'x'); boundary = False; continue
+                if text[start:i-1].replace(bytes([BS,10]), b'').strip(): command.extend(b'x')
+                boundary = False; continue
             if c == BS and quote != 39 and i+1 < len(text):
                 if text[i+1] == 10:
                     i += 2; continue
@@ -1167,7 +1211,8 @@ def document(text, name, *, shell_escapes=True, deferred_windows=False):
             if python_source(body, name): return True
         elif body.startswith((b'grid-column:', b'grid-row:', b'grid-area:')) or re.match(rb'[.#][\w-]+\s*\{', body):
             if code(body, name, css=True): return True
-        elif prose(FORMULA.sub(b'x', body), name, shell_escapes=shell_escapes, bare_prose=True): return True
+        elif prose(FORMULA.sub(b'x', body), name, shell_escapes=shell_escapes, bare_prose=True,
+                   markdown=name.lower().endswith('.md')): return True
     return fence is not None and fenced(b'\n'.join(block), name, fence)
 
 

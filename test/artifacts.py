@@ -111,7 +111,9 @@ class Archives(unittest.TestCase):
             target = url + b'?x=1' + punctuation + b'next=' + slash + b'docs/top#frag'
             for left, right in ((b'<', b'>'), (b'"', b'"'), (b"'", b"'"), (b'[guide](', b')')):
                 wrapped = left + target + right
-                probes.extend(((b'See ' + wrapped, False), (wrapped + b'&&ls -d ' + slash + b' .', True)))
+                # Only link wrappers protect a pipe; prose quotes leave it a field break.
+                bare_pipe = left in (b'"', b"'") and punctuation == b'|'
+                probes.extend(((b'See ' + wrapped, bare_pipe), (wrapped + b'&&ls -d ' + slash + b' .', True)))
             probes.append((url + b'?x=' + slash + b'docs/top#part' + punctuation + b'relative', False))
         for op in (b';', b'|', b'&'):
             probes.extend(((url + bytes([92]) + op + b'next=' + slash + b'docs', False),
@@ -127,9 +129,10 @@ class Archives(unittest.TestCase):
         for operand in (slash, b"'" + slash + b"'", b'"' + slash + b'"'):
             for prefix in (b'', b'cd ', b'root=', b'printf data >'):
                 probes.append((prefix + operand, True))
+        # The path parameter precedes the query; the named query value is URL data.
+        probes.append((b'"' + url + b';param?q=a&next=' + slash + b'docs#top"', False))
         probes.extend((data, False) for data in (
             url + b'%3Bpart%7Ctail?q=a%26b&n=2#result',
-            b'"' + url + b';param?q=a&next=' + slash + b'docs#top"',
             b'https://example.org' + slash, b'const half = total / count;',
             b'grid-column: 1 / -1;', b'.x{/* comment */}', b'const re = /[ab]+/i;',
             b'<main>text</main>', b'cat input 2>&1'))
@@ -159,7 +162,7 @@ class Archives(unittest.TestCase):
                 for prefix in (b'cat ', b'value=', b'cat <', b'cmd first '):
                     for word, reject in ((esc+slash+tail, True), (b'""'+esc+slash+tail, True),
                             (b"'"+slash+b"'"+tail, True), (esc*2+slash+tail, False),
-                            (b'"'+esc+slash+tail+b'"', False), (b"'"+esc+slash+tail+b"'", False)):
+                            (b'"'+esc+slash+tail+b'"', True), (b"'"+esc+slash+tail+b"'", True)):
                         add('md', b'', prefix+word, reject)
             for ext, lang in (('js', b'js'), ('py', b'python')):
                 for word, reject in ((slash, True), (path, True), (b'relative/a', False)):
@@ -194,7 +197,7 @@ class Archives(unittest.TestCase):
             for quoted in (b"'", b'"'):
                 base = b'cat '+quoted+url+quoted
                 for suffix in (slash+b'relative', quoted+slash+b'nested'+quoted, esc+slash+b'tail'):
-                    add('md', b'', base+suffix, False)
+                    add('md', b'', base+suffix, True)
                 add('md', b'', b'cat '+url+quoted+slash+b'nested'+quoted, True)
                 for op in (b';', b'|', b'&&', b'>'):
                     add('md', b'', base+op+path, True)
@@ -224,7 +227,7 @@ class Archives(unittest.TestCase):
             add('py', b'python', b'p = r"'+esc*2+b'server'+esc+b'share"', True)
             add('py', b'python', b'p = f"{user}'+slash+b'guide"', False)
             add('py', b'python', b'p = f"'+esc+b'x2f{user}"', True)
-            add('md', b'', b'cat "'+url+b'"?next='+slash+b'reports', False)
+            add('md', b'', b'cat "'+url+b'"?next='+slash+b'reports', True)
             for target, reject in ((path, True), (b'docs/readme', False)):
                 add('md', b'', b"```sh\ncat pre'word "+target+b"'\n```", reject)
             for broken in (esc+b'xZ0', esc+b'u{110000}', esc+b'u12'):
@@ -1248,6 +1251,63 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_bare_prose_substitution_and_path_parameter(self):
+        slash = bytes([47]); path = slash+b'private/notes'
+        url = b'https://example.org/a'; target = url+b';param?q=a&next='+slash+b'docs#top'
+        command = b'cat "$(printf "%s" .)'+slash+b'docs"'
+        inline = b'python3 scripts/verify-release.py --accept artifacts --receipt-dir '
+        receipt = b'"$(cd .. && pwd -P)'+slash+b'accepted-receipts"'
+        def span(arg): return b'Use `'+inline+arg+b'` here.'
+        subprocess.run(['sh','-n'], input=command, check=True)
+        probes = [(b'Label &quot;$()'+path, True), (b'Label &quot;$()docs/notes', False),
+                  (command, True), (b'```sh\n'+command+b'\n```', False),
+                  (span(receipt), False), (span(path), True), (span(b'docs/notes'), False),
+                  (span(b'"$()'+path+b'"'), True), (span(receipt)+b' '+path, True),
+                  (span(b'"$(cat '+path+b')"'), True), (span(receipt).replace(b'`', b'&#96;'), True),
+                  (b'"'+target+b'"', False), (b'"'+target+b'" '+path, True),
+                  (target+b' '+path, True), (url+b';'+path, True)]
+        for prefix, suffix, bad in ((b'``', b'`', True), (b'`', b'``', True),
+                                    (br'\`', b'`', True), (br'\``', b'`', True),
+                                    (b'``', b'``', False), (b'`', b'`', False)):
+            probes.append((prefix+inline+receipt+suffix, bad))
+        for dest, bad in ((path, True), (b'docs/notes', False)):
+            for empty in (b'``', b'` `'):
+                cmd = inline+empty+dest
+                subprocess.run(['bash','-n'], input=cmd, check=True)
+                probes.append((b'``` '+cmd+b' ```', bad))
+                if empty == b'` `': probes.append((b'``'+cmd+b'``', bad))
+            cmd = inline+b"'<em>' "+receipt
+            subprocess.run(['bash','-n'], input=cmd, check=True)
+            probes.extend(((b'`'+cmd+b'` '+dest, bad), (b'``generic '+dest+b'``', bad)))
+        for param in (b'lang-en', b'en_US.v2~beta', b'lang%2Den'):
+            link = b'"'+target.replace(b';param?', b';'+param+b'?')+b'"'
+            probes.extend(((link, False), (link+b' '+path, True)))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, [('sample.md', body, body, bad) for body,bad in probes])
+
+    def test_bare_prose_inert_quotes(self):
+        url = b'https://[::1]/a(b)/c?key='+bytes([47])+b'value&amp;next='+bytes([47])+b'other'
+        cases = []
+        for path, rejected in ((bytes([47])+b'private/notes', True), (b'docs/notes', False)):
+            for prefix in (b'Panel 12" wide; notes: ', b'Use a 3&quot; panel. See ',
+                           b"Size 6' wide. See ", b'Size 6&#39; wide. See ',
+                           b'Label`', b'Label&#96;', b'Label'+bytes([92])+b'&quot;',
+                           b'&quot;[guide]('+url+b')&quot;'):
+                body = prefix+path
+                cases.append(('sample.md', body, body, rejected))
+            tag = b'<a title="guide &quot;'+url+b'&quot;'+path+b'">'
+            cases.append(('sample.md', tag, tag, rejected))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_bare_prose_entity_windows_paths(self):
         cases = []
         for prefix in (b'', b'See https://example.test/a ', b'See https://example.test/a&nbsp;'):
@@ -1441,7 +1501,7 @@ class Archives(unittest.TestCase):
     def test_documented_accept_receipt(self):
         select = runpy.run_path(str(ROOT/'scripts/verify-release.py'))['receipt_path']
         prefix = 'python3 scripts/verify-release.py --accept artifacts --receipt-dir '
-        canonical = '"$(cd .. && pwd -P)/accepted-receipts"'
+        canonical = '"$(cd .. && pwd -P)' + '/' + 'accepted-receipts"'
         with tempfile.TemporaryDirectory(prefix='receipt docs ') as tmp:
             checkout = Path(tmp)/'checkout'; checkout.mkdir()
             with chdir(checkout):

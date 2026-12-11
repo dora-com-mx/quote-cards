@@ -1289,6 +1289,46 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, [('sample.md', body, body, bad) for body,bad in probes])
 
+    def test_second_spec_boundaries(self):
+        slash = bytes([47]); path = slash+b'private/notes'
+        url = b'https://example.org/a;'; cases = []
+        def add(body, bad): cases.append(('sample.md', body, body, bad))
+        for prefix in (b'', b'See '):
+            for tail, bad in ((b'k=en?q='+slash+b'docs&'+path, True),
+                              (b'k=en?q='+slash+b'docs&next='+path, False),
+                              (b'lang=en/next?q=a&next='+slash+b'docs', False),
+                              (b'lang=en%2BUS/next?q=a&next='+slash+b'docs', False),
+                              (path, True), (b'lang=en/next;'+path, True)):
+                value = url+tail
+                field = prefix+value
+                for body in (field, prefix+b'[link]('+value+b')', prefix+b'<'+value+b'>',
+                             b'<a title="'+field.replace(b'&', b'&amp;')+b'">',
+                             b'```sh\n# '+field+b'\n```',
+                             b"```sh\ncat <<'EOF'\n"+field+b'\nEOF\n```'):
+                    add(body, bad)
+                tag = b'<a title="'+field.replace(b'&', b'&amp;')+b'">'
+                cases.append(('sample.html', tag, tag, bad))
+        for wrap in (b'<%s>', b'[guide](%s)'):
+            query = url+b'k=en/next?q=a|next='+slash+b'docs'
+            add(wrap % query, False); add(wrap % (query+b'&'+path), True)
+            add(wrap[:-1] % query, True)
+        for middle in (b'grid-area: x', b'const x = 1', b'x = a/b'):
+            command = (b'python3 scripts/verify-release.py\n'+middle+
+                       b'\n"$(cd .. && pwd -P)'+slash+b'accepted-receipts"')
+            span = b'`'+command+b'`'
+            add(span, False); add(b'Use '+span+b' here.', False)
+            add(span+b' '+path, True); add(path+b' '+span, True)
+            add(b'``'+command+b" 'nested ` tick'``", False)
+            add(span.replace(b'`', b'&#96;'), True)
+            add(span.replace(middle, b'x = a '+slash+b' b'), True)
+            add(span.replace(b'\n', b'\n\n', 1), True)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_reviewed_lexical_boundaries(self):
         slash = bytes([47]); path = slash+b'private/notes'
         cases = []

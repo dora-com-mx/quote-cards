@@ -70,14 +70,14 @@ class Word(NamedTuple):
     context: str
 
 
-def url_field_end(text, i, *, prose_syntax=False):
+def url_field_end(text, i, *, prose_syntax=False, link=False):
     # Brackets around an IP literal belong to the authority, not prose.
     host = BRACKETED_HOST.match(text, i)
     if host: i = host.end()
     in_path = False
     depth = 0
     in_query = in_fragment = False
-    while i < len(text) and text[i] not in SPACE + QUOTES + b'<>|,[]':
+    while i < len(text) and text[i] not in SPACE + QUOTES + b'<>,[]':
         c = text[i]
         if prose_syntax and c == BS and i+1 < len(text) and text[i+1] not in SPACE:
             i += 2; continue
@@ -88,7 +88,8 @@ def url_field_end(text, i, *, prose_syntax=False):
             in_query = False
         elif c == ord('?') and not in_fragment:
             in_query = True
-        elif c == ord(';') or (prose_syntax and c == ord('&')):
+        elif c in b';&|':
+            if c == ord('|') and not link: break
             if in_query:
                 if not QUERY_PARAMETER.match(text, i+1): break
             elif not (c == ord(';') and in_path and not in_fragment and PATH_PARAMETER.match(text, i+1)):
@@ -106,8 +107,11 @@ def url_end(text, start, closer, *, bare_prose=False):
     if not scheme:
         return None
     i = scheme.end()
-    if bare_prose and closer is None:
-        end = url_field_end(text, i, prose_syntax=True)
+    if bare_prose:
+        # Only a complete link wrapper owns a pipe-separated query field.
+        link = closer in (41, 62) and url_end(text, start, closer) is not None
+        end = url_field_end(text, i, prose_syntax=True, link=link)
+        if closer is not None and end < len(text) and text[end] == closer: end += 1
         return end if end > i else None
     depth = 0
     while i < len(text):
@@ -211,7 +215,7 @@ def inline_delimiters(text):
     return spans
 
 
-def prose(text, name, *, shell_escapes=True, bare_prose=False, markdown=False):
+def prose(text, name, *, shell_escapes=True, bare_prose=False, markdown=False, document_lines=False):
     if S not in text and b'&' not in text and bytes([BS]) not in text:
         return False
     if bare_prose:
@@ -224,7 +228,20 @@ def prose(text, name, *, shell_escapes=True, bare_prose=False, markdown=False):
             for field in re.split(rb'''["'`]''', value):
                 if prose_words(field, name, shell_escapes=shell_escapes, bare_prose=True): return True
             return False
-        return scan_prose_nodes(text, name, lambda raw, n: node(unentity(raw), n), markdown=markdown)
+        def plain(raw, n): return node(unentity(raw), n)
+        def lines(raw, n):
+            for line in raw.splitlines():
+                body = line.strip()
+                if re.match(rb'(const|let|var)\s+\w+\s*=', body):
+                    if code(body, n): return True
+                elif re.fullmatch(rb'\w+\s*=\s*\w+(?:\s*\x2f\s*\w+)+', body):
+                    if python_source(body, n): return True
+                elif body.startswith((b'grid-column:', b'grid-row:', b'grid-area:')) or re.match(rb'[.#][\w-]+\s*\{', body):
+                    if code(body, n, css=True): return True
+                elif plain(FORMULA.sub(b'x', line), n): return True
+            return False
+        return scan_prose_nodes(text, name, lines if document_lines else plain,
+                                markdown=markdown, span_node=lambda raw, n: plain(FORMULA.sub(b'x', raw), n))
     # Decode text nodes separately: references cannot manufacture markup or
     # quote delimiters in an already parsed attribute.
     if b'&' in text:
@@ -250,9 +267,10 @@ def literal_prose(text, name):
     return scan_prose_nodes(text, name, lambda raw, n: literal_fields(unentity(raw), n))
 
 
-def scan_prose_nodes(text, name, scan_node, *, markdown=False):
+def scan_prose_nodes(text, name, scan_node, *, markdown=False, span_node=None):
     """A complete raw code span owns its contents, as does a complete tag."""
     start = i = 0
+    span_node = span_node or scan_node
     spans = inline_delimiters(text) if markdown else {}
     markers = re.compile(rb'<|`+' if spans else rb'<')
     while marker := markers.search(text, i):
@@ -265,7 +283,7 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False):
             content = text[i:close]; command = content.replace(b'\n', b' ').strip()
             if INLINE_COMMAND.match(command):
                 if shell_block(command, name): return True
-            elif scan_node(content, name): return True
+            elif span_node(content, name): return True
             start = i = end
             continue
         tag = html_tag(text, i)
@@ -285,7 +303,7 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False):
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
 QUERY_PARAMETER = re.compile(rb'[A-Za-z0-9._~%-]+=')
 SEGMENT_ATOM = rb'(?:[A-Za-z0-9._~!$*+:@-]|%[0-9A-Fa-f]{2})'
-PATH_PARAMETER = re.compile(SEGMENT_ATOM + rb'+(?:=' + SEGMENT_ATOM + rb'+)?(?=[?#;]|$|[\s"\x27`<>|,\[\]()])')
+PATH_PARAMETER = re.compile(SEGMENT_ATOM + rb'+(?:=' + SEGMENT_ATOM + rb'+)?(?=[\x2f?#;]|$|[\s"\x27`<>|,\[\]()])')
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
 
@@ -1204,7 +1222,7 @@ def document(text, name, *, shell_escapes=True, deferred_windows=False):
     def flush_paragraph():
         if not paragraph: return False
         text = b'\n'.join(paragraph); paragraph.clear()
-        return prose(text, name, shell_escapes=shell_escapes, bare_prose=True, markdown=markdown)
+        return prose(text, name, shell_escapes=shell_escapes, bare_prose=True, markdown=markdown, document_lines=True)
     for line in text.splitlines():
         body = line.strip()
         if deferred_windows and fence not in (b'sh', b'shell', b'bash') and WINDOWS.search(line): return True
@@ -1217,14 +1235,8 @@ def document(text, name, *, shell_escapes=True, deferred_windows=False):
         if re.fullmatch(rb'```[\w-]*', body):
             if flush_paragraph(): return True
             fence = body[3:].lower(); continue
-        if re.match(rb'(const|let|var)\s+\w+\s*=', body):
-            if flush_paragraph() or code(body, name): return True
-        elif re.fullmatch(rb'\w+\s*=\s*\w+(?:\s*\x2f\s*\w+)+', body):
-            if flush_paragraph() or python_source(body, name): return True
-        elif body.startswith((b'grid-column:', b'grid-row:', b'grid-area:')) or re.match(rb'[.#][\w-]+\s*\{', body):
-            if flush_paragraph() or code(body, name, css=True): return True
-        elif body:
-            paragraph.append(FORMULA.sub(b'x', line))
+        if body:
+            paragraph.append(line)
             if not markdown and flush_paragraph(): return True
         elif flush_paragraph(): return True
     return flush_paragraph() or fence is not None and fenced(b'\n'.join(block), name, fence)

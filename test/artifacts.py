@@ -1325,6 +1325,49 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_raw_link_completion_and_separator_fields(self):
+        path = bytes([47])+b'private/notes'; url = b'https://example.org/a'
+        cases = []
+        def add(body, bad): cases.append(('sample.md', body, body, bad))
+        def shell(script, bad):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            add(b'```bash\n'+script+b'\n```', bad)
+        for suffix, absolute in ((path, True), (b'docs/notes', False)):
+            outer = b']('+url+b'?q=a|next='+suffix+b')'
+            for dest in (b'guide', b'', url, b'mailto:help', br'docs(a\)b)',
+                         b'<two words>', b'guide "a title"', b' guide '):
+                add(b'[outer [inner]('+dest+b')'+outer, absolute)
+            for dest in (url+b'[b', b'docs[b'):
+                add(b'[inner]('+dest+b') tail'+outer, absolute)
+            for label in (b'[outer [nested [text]]', b'[outer ![icon]('+url+b')',
+                          br'[outer \[inner\](guide)'):
+                add(label+outer, False)
+            add(b'[outer ![caption [link](guide)](icon)'+outer, absolute)
+            add(b'![caption [link](guide)'+outer, False)
+            add(br'[outer \![inner](guide)'+outer, absolute)
+            add(b'[outer ![icon]('+suffix+b')'+outer, absolute)
+            add(b'[outer ![icon](guide)'+outer+b','+suffix, absolute)
+            for query in (b'', b'?q=a'):
+                for sep, encoded in ((b';', b'&#59;'), (b'&', b'&amp;')):
+                    for delim in (sep, bytes([92])+sep, bytes([92])+encoded):
+                        field = url+query+delim+suffix
+                        add(field, absolute); add(b'<a title="'+field+b'">', absolute)
+                        shell(b'# '+field, absolute)
+                        shell(b"cat <<'EOF'\n"+field+b'\nEOF', absolute)
+                        # Shell operands are not HTML text nodes.
+                        if delim != bytes([92])+encoded:
+                            shell(b"printf %s '"+field+b"'", absolute)
+        for field in (url+br'\;lang=en/next', url+br'\;next='+path, url+br'\&next='+path,
+                      url+br'?q=a\;next='+path, url+br'?q=a\&next='+path):
+            add(field, False); add(b'<a title="'+field+b'">', False)
+            shell(b"printf %s '"+field+b"'", False)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_third_spec_url_fields(self):
         url = b'https://example.org/a?q=a'; cases = []
         def add(body, bad): cases.append(('sample.md', body, body, bad))

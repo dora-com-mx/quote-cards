@@ -79,9 +79,14 @@ def url_field_end(text, i, *, prose_syntax=False, link=False):
     in_query = in_fragment = False
     while i < len(text) and text[i] not in SPACE + QUOTES + b'<>,[]':
         c = text[i]
-        if prose_syntax and c == BS and i+1 < len(text) and text[i+1] not in SPACE:
-            separators = b';&|' if in_query else b'|'
-            if text[i+1] not in separators:
+        if (c == BS and i+1 < len(text) and text[i+1] not in SPACE and
+                (prose_syntax or text[i+1] in b';&')):
+            if (in_path and not in_query and not in_fragment and text[i+1] in b';&' and
+                    QUERY_PARAMETER.match(text, i+2)):
+                # An escaped named field can occur on a bare path. Its value
+                # still goes through the normal URL boundary checks.
+                i += 2; continue
+            if text[i+1] not in b';&|':
                 i += 2; continue
             # Escaping a separator does not validate the name after it.
             i += 1; c = text[i]
@@ -228,14 +233,54 @@ def inline_delimiters(text):
     return spans
 
 
-def raw_destination(text, start, closer):
-    """A raw closer establishes syntax; decoded data must fill one URL field."""
-    end = url_end(text, start, closer)
-    if end is None: return None, None
-    value = normalize_field_space(unentity(text[start:end-1]))
+def raw_destination_end(text, start):
+    """Bound the raw inline destination, independent of its scheme or policy."""
+    i = start
+    while i < len(text) and text[i] in b' \t\n': i += 1
+    angle = text[i:i+1] == b'<'
+    if angle: i += 1
+    depth = 0
+    while i < len(text):
+        c = text[i]
+        if c == BS and i+1 < len(text) and text[i+1] not in SPACE:
+            i += 2; continue
+        if angle:
+            if c in b'<\n': return None
+            if c == 62: i += 1; break
+        elif c in SPACE: break
+        elif c == 40: depth += 1
+        elif c == 41:
+            if not depth: return i+1
+            depth -= 1
+        i += 1
+    if depth: return None
+    gap = i
+    while i < len(text) and text[i] in b' \t\n': i += 1
+    if i > gap and i < len(text) and text[i] in QUOTES[:2]+b'(':
+        closer = 41 if text[i] == 40 else text[i]
+        i += 1
+        while i < len(text) and text[i] != closer:
+            if closer == 41 and text[i] == 40: return None
+            if text[i] == BS and i+1 < len(text) and text[i+1] not in SPACE: i += 1
+            i += 1
+        if i == len(text): return None
+        i += 1
+        while i < len(text) and text[i] in b' \t\n': i += 1
+    return i+1 if text[i:i+1] == b')' else None
+
+
+def raw_escaped(text, i):
+    pos = i
+    while pos and text[pos-1] == BS: pos -= 1
+    return (i-pos) % 2 != 0
+
+
+def exempt_destination(raw):
+    if not HTTP.match(raw): return None
+    value = normalize_field_space(unentity(raw))
     scheme = HTTP.match(value)
     complete = scheme and url_field_end(value, scheme.end(), prose_syntax=True, link=True) == len(value)
-    return end, value if complete and b'|' in value else None
+    return value if complete and b'|' in value else None
 
 
 def prose(text, name, *, shell_escapes=True, bare_prose=False, markdown=False, document_lines=False):
@@ -304,7 +349,9 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False, span_node=None):
     start = i = 0
     span_node = span_node or scan_node
     spans = inline_delimiters(text) if markdown else {}
-    labels = 0
+    labels = []
+    # Older link openers become inactive, but enclosing images can still close.
+    last_link = -1
     markers = re.compile(rb'[<\[\]]|`+' if markdown else rb'<')
     while marker := markers.search(text, i):
         i = marker.start()
@@ -320,28 +367,28 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False, span_node=None):
             start = i = end
             continue
         if markdown:
-            pos = i
-            while pos and text[pos-1] == BS: pos -= 1
-            escaped = (i-pos) % 2
-            c = text[i]; i += 1
-            dest = None; closer = 62
-            if c == 91 and not escaped: labels += 1
-            if c == 93 and not escaped and labels:
-                labels -= 1
-                if text[i:i+1] != b'(': continue
-                dest = i+1; closer = 41
-            elif c == 60 and not escaped: dest = i
-            elif c != 60: continue
-            if dest is not None:
-                end, value = raw_destination(text, dest, closer)
-                if end is not None:
-                    # A link in a label deactivates every enclosing opener.
-                    labels = 0
-                    if value is not None:
-                        if scan_node(text[start:dest], name): return True
-                        if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
-                        start = i = end
-                    continue
+            c = text[i]; escaped = raw_escaped(text, i); i += 1
+            dest = end = None
+            if c == 91 and not escaped:
+                image = i >= 2 and text[i-2] == 33 and not raw_escaped(text, i-2)
+                labels.append((i-1, image))
+            elif c == 93 and not escaped and labels:
+                opener, image = labels.pop()
+                if (image or opener > last_link) and text[i:i+1] == b'(':
+                    dest = i+1; end = raw_destination_end(text, dest)
+                    if end is not None and not image: last_link = opener
+            elif c == 60 and not escaped:
+                dest = i; end = url_end(text, dest, 62)
+                if end is not None: last_link = i-1
+            if end is not None:
+                if scan_node(text[start:dest], name): return True
+                raw = text[dest:end-1]
+                value = exempt_destination(raw)
+                if value is None:
+                    if scan_node(raw, name): return True
+                elif WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
+                start = i = end
+                continue
             if c != 60: continue
             i = marker.start()
         tag = html_tag(text, i)

@@ -262,7 +262,7 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False):
             if i not in spans: continue
             close, end = spans[i]
             if scan_node(text[start:marker.start()], name): return True
-            content = text[i:close]; command = content.strip()
+            content = text[i:close]; command = content.replace(b'\n', b' ').strip()
             if INLINE_COMMAND.match(command):
                 if shell_block(command, name): return True
             elif scan_node(content, name): return True
@@ -284,7 +284,8 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False):
 
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
 QUERY_PARAMETER = re.compile(rb'[A-Za-z0-9._~%-]+=')
-PATH_PARAMETER = re.compile(rb'(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+(?=\?)')
+SEGMENT_ATOM = rb'(?:[A-Za-z0-9._~!$*+:@-]|%[0-9A-Fa-f]{2})'
+PATH_PARAMETER = re.compile(SEGMENT_ATOM + rb'+(?:=' + SEGMENT_ATOM + rb'+)?(?=[?#;]|$|[\s"\x27`<>|,\[\]()])')
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')
 
 
@@ -1014,8 +1015,11 @@ def shell_block(text, name):
         heredocs = []
         need_case_in = False  # let the ordinary comment/newline scanner run
         case_arms = []  # per shell frame; True only while expecting a pattern
+        has_tokens = False
         def flush():
-            nonlocal has_ansi
+            nonlocal has_ansi, has_tokens
+            # The frame has already removed comments and joined continuations.
+            has_tokens |= bool(command.strip(b' \t'))
             if has_ansi:
                 # Check complete decoded operands before splitting prose punctuation.
                 for operand in words(bytes(command), shell=True, operands=True):
@@ -1033,14 +1037,14 @@ def shell_block(text, name):
                     if following in (36, 96, BS) or (quoted and following == 34): i += 1
                 positions.append(origin[i]); body.append(text[i]); i += 1
             if i == len(text): raise ValueError('open backtick')
-            frame(bytes(body), 0, level, target, positions)
-            return i+1
+            _, nonempty = frame(bytes(body), 0, level, target, positions)
+            return i+1, nonempty
         def parse_arithmetic(start, *, for_header=False):
             parsed = set(); nested = set()
             def substitution(pos, level):
-                return frame(text, pos, level, nested, origin, close_paren=True, view=view)
+                return frame(text, pos, level, nested, origin, close_paren=True, view=view)[0]
             end = arithmetic_view_end(view, start, depth+1, substitution=substitution,
-                                      backtick=lambda pos, level, quoted: scan_backtick(pos, level, nested, quoted),
+                                      backtick=lambda pos, level, quoted: scan_backtick(pos, level, nested, quoted)[0],
                                       defaults=parsed, for_header=for_header)
             if end is not None:
                 accepted.update(origin[pos] for pos in parsed); accepted.update(nested)
@@ -1145,13 +1149,15 @@ def shell_block(text, name):
                 end = None
                 if text.startswith(b'(', second):
                     end = parse_arithmetic(second+1)
-                i = end if end is not None else frame(text, after+1, depth+1, accepted, origin, close_paren=True, view=view)
-                if end is None and not text[after+1:i-1].strip(): continue
-                command.extend(b'x'); boundary = False; continue
+                if end is None:
+                    i, nonempty = frame(text, after+1, depth+1, accepted, origin, close_paren=True, view=view)
+                else:
+                    i, nonempty = end, True
+                if nonempty: command.extend(b'x')
+                boundary = False; continue
             if quote != 39 and c == 96:
-                start = i+1
-                i = scan_backtick(i, depth+1, accepted, quote == 34)
-                if text[start:i-1].replace(bytes([BS,10]), b'').strip(): command.extend(b'x')
+                i, nonempty = scan_backtick(i, depth+1, accepted, quote == 34)
+                if nonempty: command.extend(b'x')
                 boundary = False; continue
             if c == BS and quote != 39 and i+1 < len(text):
                 if text[i+1] == 10:
@@ -1162,7 +1168,7 @@ def shell_block(text, name):
                 if c == 41:
                     if not parens:
                         if heredocs or case_arms: raise ValueError('open nested shell construct')
-                        flush(); return i+1
+                        flush(); return i+1, has_tokens
                     parens -= 1
             command.append(c)
             if quote is not None:
@@ -1171,7 +1177,7 @@ def shell_block(text, name):
             boundary = quote is None and c in b' \t\n<>|;&()'
             i += 1
         if close_paren or quote or heredocs or need_case_in or case_arms: raise ValueError('open shell frame')
-        flush(); return i
+        flush(); return i, has_tokens
     accepted = set()
     try: frame(text, 0, 0, accepted, range(len(text)))
     except (ValueError, OverflowError): return True
@@ -1193,7 +1199,12 @@ def fenced(text, name, lang):
 
 def document(text, name, *, shell_escapes=True, deferred_windows=False):
     fence = None
-    block = []
+    block = []; paragraph = []
+    markdown = name.lower().endswith('.md')
+    def flush_paragraph():
+        if not paragraph: return False
+        text = b'\n'.join(paragraph); paragraph.clear()
+        return prose(text, name, shell_escapes=shell_escapes, bare_prose=True, markdown=markdown)
     for line in text.splitlines():
         body = line.strip()
         if deferred_windows and fence not in (b'sh', b'shell', b'bash') and WINDOWS.search(line): return True
@@ -1204,16 +1215,19 @@ def document(text, name, *, shell_escapes=True, deferred_windows=False):
             else: block.append(line)
             continue
         if re.fullmatch(rb'```[\w-]*', body):
+            if flush_paragraph(): return True
             fence = body[3:].lower(); continue
         if re.match(rb'(const|let|var)\s+\w+\s*=', body):
-            if code(body, name): return True
+            if flush_paragraph() or code(body, name): return True
         elif re.fullmatch(rb'\w+\s*=\s*\w+(?:\s*\x2f\s*\w+)+', body):
-            if python_source(body, name): return True
+            if flush_paragraph() or python_source(body, name): return True
         elif body.startswith((b'grid-column:', b'grid-row:', b'grid-area:')) or re.match(rb'[.#][\w-]+\s*\{', body):
-            if code(body, name, css=True): return True
-        elif prose(FORMULA.sub(b'x', body), name, shell_escapes=shell_escapes, bare_prose=True,
-                   markdown=name.lower().endswith('.md')): return True
-    return fence is not None and fenced(b'\n'.join(block), name, fence)
+            if flush_paragraph() or code(body, name, css=True): return True
+        elif body:
+            paragraph.append(FORMULA.sub(b'x', line))
+            if not markdown and flush_paragraph(): return True
+        elif flush_paragraph(): return True
+    return flush_paragraph() or fence is not None and fenced(b'\n'.join(block), name, fence)
 
 
 @lru_cache(maxsize=128)

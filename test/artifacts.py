@@ -1289,6 +1289,37 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, [('sample.md', body, body, bad) for body,bad in probes])
 
+    def test_reviewed_lexical_boundaries(self):
+        slash = bytes([47]); path = slash+b'private/notes'
+        cases = []
+        def add(body, bad): cases.append(('sample.md', body, body, bad))
+        for dest, bad in ((path, True), (b'docs/notes', False)):
+            for sub, prefix in ((b'$(' + bytes([92,10]) + b')', b''),
+                                (b'`# comment\n`', b''), (b'$(# comment\n)', b''),
+                                (b'$(printf x\n)', b'x'), (b'$((2+3))', b'5')):
+                cmd = b'printf "%s" "'+sub+dest+b'"'
+                subprocess.run(['bash','-n'], input=cmd, check=True)
+                self.assertEqual(subprocess.check_output(['bash'], input=cmd), prefix+dest)
+                add(b'```sh\n'+cmd+b'\n```', bad and not prefix)
+        inline = b'Use `python3 scripts/verify-release.py\n"$(cd .. && pwd -P)'+slash+b'accepted-receipts"` here.'
+        for split in (b' ', b'\n'):
+            span = inline.replace(b'\n', split)
+            add(span, False); add(path+b' '+span, True); add(span+b' '+path, True)
+            add(span.replace(b'`', b'&#96;'), True)
+        add(inline.replace(b'\n', b'\n\n'), True)
+        url = b'https://example.org/a'; query = b'?q=a&next='+slash+b'docs#top'
+        for param in (b'lang=en', b'lang=en+US:v2@beta', b'tag+v2:x@y'):
+            target = url+b';'+param+query
+            for field in (target, b'<a title="'+target.replace(b'&', b'&amp;')+b'">'):
+                add(field, False); add(field+b' '+path, True)
+        add(url+b';'+path, True)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_bare_prose_inert_quotes(self):
         url = b'https://[::1]/a(b)/c?key='+bytes([47])+b'value&amp;next='+bytes([47])+b'other'
         cases = []

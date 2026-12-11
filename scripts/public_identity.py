@@ -383,7 +383,9 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False, span_node=None):
             if end is not None:
                 if scan_node(text[start:dest], name): return True
                 raw = text[dest:end-1]
-                value = exempt_destination(raw)
+                # A complete inline <destination> owns the brackets, not the URL.
+                field = raw[1:-1] if c == 93 and raw.startswith(b'<') and raw.endswith(b'>') else raw
+                value = exempt_destination(field)
                 if value is None:
                     if scan_node(raw, name): return True
                 elif WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True

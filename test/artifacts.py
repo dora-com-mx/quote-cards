@@ -1325,6 +1325,21 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, cases)
 
+    def test_angle_wrapped_inline_url(self):
+        path = bytes([47])+b'private/notes'; url = b'https://example.org/a?q=a|'
+        named = url+b'next='+path; link = b'[label](<'+named+b'>)'
+        probes = [(link, False), (b'[label](<'+named+b'&gt;)', True),
+                  (b'[label](<'+named+br'\>)', True)]
+        for suffix, absolute in ((path, True), (b'docs/notes', False)):
+            probes.extend(((link+b','+suffix, absolute),
+                           (b'[label](<'+url+suffix+b'>)', absolute)))
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, [('sample.md', body, body, bad) for body,bad in probes])
+
     def test_raw_link_completion_and_separator_fields(self):
         path = bytes([47])+b'private/notes'; url = b'https://example.org/a'
         cases = []

@@ -80,7 +80,10 @@ def url_field_end(text, i, *, prose_syntax=False, link=False):
     while i < len(text) and text[i] not in SPACE + QUOTES + b'<>,[]':
         c = text[i]
         if prose_syntax and c == BS and i+1 < len(text) and text[i+1] not in SPACE:
-            i += 2; continue
+            if not in_query or text[i+1] not in b';&|':
+                i += 2; continue
+            # Escaping a separator does not validate the name after it.
+            i += 1; c = text[i]
         if c == S[0] and not in_query and not in_fragment:
             in_path = True
         elif c == ord('#'):
@@ -108,9 +111,8 @@ def url_end(text, start, closer, *, bare_prose=False):
         return None
     i = scheme.end()
     if bare_prose:
-        # Only a complete link wrapper owns a pipe-separated query field.
-        link = closer in (41, 62) and url_end(text, start, closer) is not None
-        end = url_field_end(text, i, prose_syntax=True, link=link)
+        # Decoded prose never establishes a Markdown wrapper.
+        end = url_field_end(text, i, prose_syntax=True)
         if closer is not None and end < len(text) and text[end] == closer: end += 1
         return end if end > i else None
     depth = 0
@@ -172,6 +174,12 @@ def words(text, *, shell_escapes=True, shell=False, operands=False, bare_prose=F
         quote = None
         while i < len(text):
             c = text[i]
+            # Keep a scheme in a joined shell word intact until its decoded
+            # fields (including escaped spaces and separators) are inspected.
+            if shell and not quote and data and data[-1] in SPACE and HTTP.match(text, i):
+                end = url_end(text, i, None)
+                if end:
+                    data.extend(re.sub(rb'\\\\(.)', rb'\1', text[i:end])); i = end; continue
             if not quote and (c in BREAK or (not join_url and c in punctuation) or (not operands and i > start and text.startswith(b'](', i))):
                 break
             if c == quote:
@@ -215,6 +223,28 @@ def inline_delimiters(text):
     return spans
 
 
+def raw_link_destinations(text):
+    # Recognize the label, destination opener and matching close in raw bytes.
+    # Keep labels and all adjacent prose outside the destination exemption.
+    i = depth = 0
+    while i < len(text):
+        c = text[i]; i += 1
+        if c == BS:
+            i += 1; continue
+        if c == 91:
+            depth += 1; continue
+        if c == 93 and depth:
+            depth -= 1
+            if text[i:i+1] != b'(': continue
+            i += 1; closer = 41
+        elif c == 60: closer = 62
+        else: continue
+        end = url_end(text, i, closer)
+        if end is not None:
+            yield i, end-1
+            i = end
+
+
 def prose(text, name, *, shell_escapes=True, bare_prose=False, markdown=False, document_lines=False):
     if S not in text and b'&' not in text and bytes([BS]) not in text:
         return False
@@ -228,7 +258,17 @@ def prose(text, name, *, shell_escapes=True, bare_prose=False, markdown=False, d
             for field in re.split(rb'''["'`]''', value):
                 if prose_words(field, name, shell_escapes=shell_escapes, bare_prose=True): return True
             return False
-        def plain(raw, n): return node(unentity(raw), n)
+        def plain(raw, n):
+            start = 0
+            if markdown and b'|' in unentity(raw):
+                for a, b in raw_link_destinations(raw):
+                    value = normalize_field_space(unentity(raw[a:b]))
+                    scheme = HTTP.match(value)
+                    if (scheme and url_field_end(value, scheme.end(), prose_syntax=True, link=True) == len(value)):
+                        if WINDOWS.search(value) or b'file:'+S*2 in value.lower(): return True
+                        if node(unentity(raw[start:a]), n): return True
+                        start = b
+            return node(unentity(raw[start:]), n)
         def lines(raw, n):
             for line in raw.splitlines():
                 body = line.strip()
@@ -301,7 +341,7 @@ def scan_prose_nodes(text, name, scan_node, *, markdown=False, span_node=None):
 
 
 LITERAL_BREAK = BREAK + QUOTES + b'=:[,]'
-QUERY_PARAMETER = re.compile(rb'[A-Za-z0-9._~%-]+=')
+QUERY_PARAMETER = re.compile(rb'(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+=')
 SEGMENT_ATOM = rb'(?:[A-Za-z0-9._~!$*+:@-]|%[0-9A-Fa-f]{2})'
 PATH_PARAMETER = re.compile(SEGMENT_ATOM + rb'+(?:=' + SEGMENT_ATOM + rb'+)?(?=[\x2f?#;]|$|[\s"\x27`<>|,\[\]()])')
 BRACKETED_HOST = re.compile(rb'(?:[\w.%~!$&+*:=\-]+@)?\[[\w:.%~\-]+\]')

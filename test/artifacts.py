@@ -1289,6 +1289,38 @@ class Archives(unittest.TestCase):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, [('sample.md', body, body, bad) for body,bad in probes])
 
+    def test_third_spec_url_fields(self):
+        url = b'https://example.org/a?q=a'; cases = []
+        def add(body, bad): cases.append(('sample.md', body, body, bad))
+        def shell(script, bad):
+            subprocess.run(['bash','-n'], input=script, check=True)
+            add(b'```bash\n'+script+b'\n```', bad)
+        for prefix in (b'', b'See '):
+            for path, absolute in ((bytes([47])+b'private/notes', True), (b'docs/notes', False)):
+                query = url+b'|next='+path
+                for wrapper in (b'](%s)', b'[guide](%s&#41;', b'<%s&gt;', b'&lt;%s&gt;',
+                                b'&#91;guide](%s)', b'[guide](%s&#41x;', br'\[guide](%s)'):
+                    add(prefix+wrapper % query, absolute)
+                for wrapper in (b'<%s>', b'[guide](%s)', b'[a [guide]](%s)'):
+                    link = prefix+wrapper % query
+                    add(link, False); add(link+b','+path, absolute)
+                    add(prefix+wrapper % query.replace(b'a?', b'a(b(c))?'), False)
+                for key in (b'%', b'%2G', b'%41'):
+                    field = prefix+url+b'&'+key+b'='+path
+                    bad = absolute and key != b'%41'
+                    add(field, bad); add(field.replace(b'&', br'\&'), bad)
+                    shell(b'# '+field, bad); shell(b"printf %s '"+field+b"'", bad)
+                    add(b'<a title="'+field.replace(b'&', b'&amp;')+b'">', bad)
+                    shell(b'printf %s '+field.replace(b' ', br'\ ').replace(b'&', br'\&'), bad)
+                shell(b'# <'+query+b'>', absolute)
+                add(b'<a title="&lt;'+query+b'&gt;">', absolute)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
+
     def test_second_spec_boundaries(self):
         slash = bytes([47]); path = slash+b'private/notes'
         url = b'https://example.org/a;'; cases = []

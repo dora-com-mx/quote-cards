@@ -116,7 +116,7 @@ class Archives(unittest.TestCase):
                 probes.extend(((b'See ' + wrapped, bare_pipe), (wrapped + b'&&ls -d ' + slash + b' .', True)))
             probes.append((url + b'?x=' + slash + b'docs/top#part' + punctuation + b'relative', False))
         for op in (b';', b'|', b'&'):
-            probes.extend(((url + bytes([92]) + op + b'next=' + slash + b'docs', False),
+            probes.extend(((url + bytes([92]) + op + b'next=' + slash + b'docs', op == b'|'),
                            (url + op + b'ls -d ' + slash + b' .', True)))
         for op in (b';', b'|', b'&', b'&&', b'||', b'>', b'>>', b'<', b'<<'):
             for path in (root, slash + b'usr/bin/tool', slash):
@@ -1288,6 +1288,42 @@ class Archives(unittest.TestCase):
             for filename in ('public_identity.py','artifacts.py'):
                 shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
             self.check_identity_cases(checkout, [('sample.md', body, body, bad) for body,bad in probes])
+
+    def test_paragraph_and_literal_url_boundaries(self):
+        from public_identity import local_path
+        url = b'https://example.org/a'; cases = []
+        def add(body, bad): cases.append(('sample.md', body, body, bad))
+        for path, absolute in ((bytes([47])+b'private/notes', True), (b'docs/notes', False)):
+            query = url+b'?q=a|next='+path
+            for wrapper in (b'`[g](%s)`', b'[outer [inner]('+url+b')](%s)',
+                            br'\[label](%s)', b'[label](%s&#41;', b'&#91;label](%s)'):
+                add(wrapper % query, absolute)
+            for label in (b'`guide`', b'<em>guide</em>', b'guide\npart'):
+                link = b'['+label+b']('+query+b')'
+                add(link, False); add(link+b','+path, absolute)
+                add(link.replace(b'guide', path), absolute)
+            for snippet in (b'grid-column: 1 / 2;', b'const value = a / b;'):
+                span = b'`'+snippet+b'`'
+                add(span, False); add(span+b' '+path, absolute)
+                add(b'`'+snippet+b' '+path+b'`', absolute)
+            for tail, bad in ((br'\|next=', absolute), (b'?q=1&next+page=', False),
+                              (b'?q=1&%41=', False), (b'?q=1&%2G=', absolute)):
+                field = url+tail+path
+                add(field, bad); add(b'See '+field, bad)
+                encoded = field.replace(b'&', b'&amp;').replace(bytes([92]), b'&#92;')
+                add(encoded, bad); add(b'<em title="'+encoded+b'">', bad)
+                for script in (b"printf %s '"+field+b"'", b'# '+encoded,
+                               b"cat <<'EOF'\n"+encoded+b'\nEOF'):
+                    subprocess.run(['bash','-n'], input=script, check=True)
+                    add(b'```bash\n'+script+b'\n```', bad)
+        for name, body, _, bad in cases:
+            with self.subTest(classifier=body): self.assertEqual(local_path(body, name), bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp); (checkout/'scripts').mkdir()
+            shutil.copyfile(ROOT/'package.json',checkout/'package.json')
+            for filename in ('public_identity.py','artifacts.py'):
+                shutil.copyfile(ROOT/'scripts'/filename,checkout/'scripts'/filename)
+            self.check_identity_cases(checkout, cases)
 
     def test_third_spec_url_fields(self):
         url = b'https://example.org/a?q=a'; cases = []

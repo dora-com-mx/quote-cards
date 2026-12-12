@@ -452,7 +452,7 @@ test('actual 200% root text enlargement keeps identity, actions, and cards conta
 
 test('package declarations expose only presentation lifecycle and closed tokens', async () => {
   const declaration = await readFile(path.join(repo, 'packages/quote-cards-sdk/index.d.ts'), 'utf8');
-  assert.match(declaration, /export declare const VERSION: '0\.1\.0-alpha\.8'/);
+  assert.match(declaration, /export declare const VERSION: '0\.1\.0-alpha\.9'/);
   assert.match(declaration, /mountQuoteCards/);
   assert.match(declaration, /update\(/);
   assert.match(declaration, /destroy\(\)/);

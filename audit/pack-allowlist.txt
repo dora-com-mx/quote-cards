@@ -10,5 +10,7 @@ package/contracts/quote-operation-v1/schemas/operation-public-v1.schema.json
 package/dist/index.d.ts
 package/dist/index.js
 package/dist/quote-cards.css
+package/examples/QuoteCards.ts
+package/examples/quickstart.ts
 package/index.d.ts
 package/package.json

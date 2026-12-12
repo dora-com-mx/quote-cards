@@ -1,6 +1,6 @@
 # Quote cards API and data contract
 
-The module exports `VERSION` (`'0.1.0-alpha.8'`) plus `comparisonFact`, `resolveCoveragePresentation`, `createCoverageBadge` and `mountQuoteCards(container: Element, options: QuoteCardsOptions): QuoteCardsHandle`. Types, including `ExploreOffer`, are exported from this package. For exact signatures see [index.d.ts](./index.d.ts); for installation see the [quickstart](./README.md).
+The module exports `VERSION` (`'0.1.0-alpha.9'`) plus `validateOffers`, `comparisonFact`, `resolveCoveragePresentation`, `createCoverageBadge` and `mountQuoteCards(container: Element, options: QuoteCardsOptions): QuoteCardsHandle`. Types, including `ExploreOffer`, are exported from this package. For exact signatures see [index.d.ts](./index.d.ts); for installation see the [quickstart](./README.md).
 
 ## Mount options and local state
 
@@ -51,7 +51,26 @@ Capture the current generation token when starting a request. When authorization
 
 Immediately before any `cards.update(...)` or external live-region write from a response (including an error), verify that its token and authorized context are still current. Discard a late response for the old context; it must not repopulate the cards or status.
 
+## Validate a projection
+
+`validateOffers(value: unknown): OfferIssue[]` is optional, synchronous and DOM-free. For plain data it returns an array of `{path, code, message}` without echoing IDs, prices or other supplied values. For example, a second offer with a negative annual total reports `offers[1].annual_quote.total` with code `invalid`. Codes are `missing`, `invalid`, `duplicate` and `unsupported`. It checks identity, carrier, product, currency and supplied price structures; an absent quote is not a zero price. An empty list of issues is not proof of schema conformance, authorization, coverage correctness or pricing accuracy. Mount and update retain their existing behavior.
+
 ## Map an offer
+
+Map only the fields your backend has already authorized and validated. For example, given an application DTO with an optional annual premium and an optional monthly plan, copy its supplied figures (including zero). Do not derive installments from annual totals or forward the raw envelope:
+
+```js
+function toOffer(row) {
+  const offer = {id:row.quoteId, carrier:row.insurerName, product:row.planName, currency:row.currency};
+  if (row.annualTotal != null) offer.annual_quote = {total:row.annualTotal};
+  if (row.monthlyPlan != null) {
+    offer.monthly_quote = {total:row.monthlyPlan.total, headline_price:row.monthlyPlan.headline,
+      payments:row.monthlyPlan.payments.map(({label, amount}) => ({label, amount}))};
+  }
+  return offer;
+}
+```
+
 
 Supply `id`, `carrier` and `product` strings. Currency is exactly `MXN` or `USD`; omitted/null means MXN, **not** “currency unknown”. Do not pass an unknown currency as null to get past validation. Tokens are case-sensitive and not trimmed. `tax_included: true` means included, `false` means excluded and omission means unreported. Never use false or zero as a placeholder for missing evidence.
 

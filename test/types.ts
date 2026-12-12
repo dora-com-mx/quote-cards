@@ -1,5 +1,5 @@
 import {comparisonFact, createCoverageBadge, resolveCoveragePresentation, mountQuoteCards, VERSION, type ExploreOffer, type QuoteCardsOptions, type QuoteCurrency} from '../packages/quote-cards-sdk/dist/index.js';
-VERSION satisfies '0.1.0-alpha.8';
+VERSION satisfies '0.1.0-alpha.9';
 const currency: QuoteCurrency = 'USD';
 const offer: ExploreOffer = {
   id: 'quote-1', carrier: 'Aseguradora', product: 'Amplia', currency,

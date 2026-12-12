@@ -8,8 +8,9 @@ import * as sdk from '../packages/quote-cards-sdk/dist/index.js';
 const read=p=>readFileSync(p,'utf8');const json=p=>JSON.parse(read(p));
 const pkg='packages/quote-cards-sdk';
 test('export surface and byte-identical build',()=>{
-  assert.deepEqual(Object.keys(sdk),['VERSION','comparisonFact','createCoverageBadge','mountQuoteCards','resolveCoveragePresentation']);assert.equal(sdk.VERSION,'0.1.0-alpha.8');
-  for(const [a,b] of [['src/index.js','dist/index.js'],['src/styles.css','dist/quote-cards.css'],['index.d.ts','dist/index.d.ts']])assert.equal(read(`${pkg}/${a}`),read(`${pkg}/${b}`));
+  assert.deepEqual(Object.keys(sdk),['VERSION','comparisonFact','createCoverageBadge','mountQuoteCards','resolveCoveragePresentation','validateOffers']);assert.equal(sdk.VERSION,'0.1.0-alpha.9');
+  assert.equal(read(`${pkg}/dist/index.js`),read(`${pkg}/src/index.js`)+'\n'+read(`${pkg}/src/validation.js`));
+  for(const [a,b] of [['src/styles.css','dist/quote-cards.css'],['index.d.ts','dist/index.d.ts']])assert.equal(read(`${pkg}/${a}`),read(`${pkg}/${b}`));
 });
 test('contract closure and manifest integrity',()=>{
   checkContracts();const tmp=mkdtempSync(path.join(tmpdir(),'contracts-'));
@@ -51,4 +52,9 @@ test('visible comparison equality retains source status and MXN evidence',()=>{
   assert.notEqual(fact('unknown').sourceStatus,fact('not_covered').sourceStatus);
   assert.notEqual(fact('covered','0').compareKey,fact('covered',0).compareKey);
   assert.match(fact('covered',0).aria,/0 MXN/);
+});
+
+test('standalone page matches packaged guide',()=>{
+  const page=file=>read(file).match(/```html\n([\s\S]*?)\n```/)[1];
+  assert.equal(page('README.md'),page('kit/README.md'));
 });

@@ -87,7 +87,7 @@ def verify(args, receipts, output):
     provenance=json.loads(snapshot['audit/extraction.json'])
     receipt.update(tree=git('rev-parse',commit+'^{tree}').decode().strip() if commit else None,
                    supersedes=provenance['supersedes'],sourceLineage=provenance['sourceLineage'],
-                   sourceInputs=provenance['files'],members={TGZ:inventory('pack'),ZIP:inventory('kit')})
+                   sourceInputs=provenance['files'],moduleAppend=provenance['moduleAppend'],members={TGZ:inventory('pack'),ZIP:inventory('kit')})
     if output is not None:
         for name,data in accepted.items(): publish_file(output, name, data)
     filename=('preview-' if not commit else '')+('accept-' if args.accept else '')+'receipt.json'

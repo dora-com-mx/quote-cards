@@ -1,4 +1,4 @@
-export declare const VERSION: '0.1.0-alpha.8';
+export declare const VERSION: '0.1.0-alpha.9';
 export type CoverageStatus = 'covered' | 'not_covered' | 'unknown' | 'not_comparable';
 /** Closed premium currency allowlist. Omitted or null currency defaults to MXN. */
 export type QuoteCurrency = 'MXN' | 'USD';
@@ -111,3 +111,11 @@ export declare function mountQuoteCards(container: Element, options: QuoteCardsO
 export declare function createCoverageBadge(status: CoverageStatus, value: string, qualifier: string | undefined, label: string, symbol?: boolean): HTMLSpanElement;
 
 export declare function comparisonFact(key: string, coverage?: CoverageDetail): {value: string; detail: string; aria: string; symbol: boolean; sourceStatus: CoverageStatus; compareKey: string};
+
+/** Opt-in diagnostics for offer identity and pricing. Does not authorize or mutate offers. */
+export interface OfferIssue {
+  path: string;
+  code: 'missing' | 'invalid' | 'duplicate' | 'unsupported';
+  message: string;
+}
+export declare function validateOffers(offers: unknown): OfferIssue[];

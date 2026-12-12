@@ -1,6 +1,6 @@
 {
   "name": "quote-cards",
-  "version": "0.1.0-alpha.8",
+  "version": "0.1.0-alpha.9",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -19,8 +19,11 @@
     "verify:release": "python3 scripts/verify-release.py"
   },
   "devDependencies": {
+    "@types/react": "19.3.3",
     "esbuild": "0.25.12",
     "playwright-core": "1.63.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
     "typescript": "5.9.3"
   }
 }

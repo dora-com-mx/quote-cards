@@ -125,6 +125,7 @@ BUILD_FILES = {'index.js':'src/index.js', 'quote-cards.css':'src/styles.css', 'i
 
 def build_preflight():
     inputs = {PKG/src for src in BUILD_FILES.values()}
+    inputs.add(PKG/'src/validation.js')
     inputs.update(package_path(name) for name in inventory('pack'))
     inputs.update(source for _, source in kit_sources())
     for path in sorted(inputs):
@@ -143,6 +144,7 @@ def write_dist():
     import shutil
     build_preflight()
     files = {dest:repo_bytes(PKG/src) for dest,src in BUILD_FILES.items()}
+    files['index.js'] += b'\n' + repo_bytes(PKG/'src/validation.js')
     with repo_directory(PKG.relative_to(ROOT).parts) as pkg:
         try: shutil.rmtree('dist', dir_fd=pkg)
         except FileNotFoundError: pass

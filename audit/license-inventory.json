@@ -138,6 +138,16 @@
       "license": "MIT"
     },
     {
+      "name": "@types/react",
+      "version": "19.3.3",
+      "license": "MIT"
+    },
+    {
+      "name": "csstype",
+      "version": "3.2.4",
+      "license": "MIT"
+    },
+    {
       "name": "esbuild",
       "version": "0.25.12",
       "license": "MIT"
@@ -146,6 +156,21 @@
       "name": "playwright-core",
       "version": "1.63.0",
       "license": "Apache-2.0"
+    },
+    {
+      "name": "react",
+      "version": "19.2.0",
+      "license": "MIT"
+    },
+    {
+      "name": "react-dom",
+      "version": "19.2.0",
+      "license": "MIT"
+    },
+    {
+      "name": "scheduler",
+      "version": "0.27.0",
+      "license": "MIT"
     },
     {
       "name": "typescript",

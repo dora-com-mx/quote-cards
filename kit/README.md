@@ -1,4 +1,4 @@
-# Quote Cards 0.1.0-alpha.8 · self-hosted kit
+# Quote Cards 0.1.0-alpha.9 · self-hosted kit
 
 Browse or clone the public source repository: <https://github.com/Dora-com-mx/quote-cards>.
 
@@ -8,12 +8,23 @@ Copy the kit's `index.js` and `quote-cards.css` to a versioned directory on your
 
 ```html
 <link rel="stylesheet" href="./quote-cards.css">
-<section id="offers" lang="es-MX"></section>
+<section id="quotes" lang="es-MX"></section><p id="status" role="status"></p>
 <script type="module">
-  import {mountQuoteCards} from './index.js';
-  const cards = mountQuoteCards(document.querySelector('#offers'), {offers: []});
-  // When your host has validated offers: cards.update({offers: yourOffers}).
-  // Before changing customer context: cards.destroy().
+import {mountQuoteCards} from './index.js';
+const offers = [
+  {id:'demo-a', carrier:'Seguros de ejemplo', product:'Amplia', currency:'MXN',
+   annual_quote:{total:8400}, monthly_quote:{total:9000, headline_price:750},
+   coverage_details:[{key:'third_party_liability', label:'Responsabilidad civil', conditions:{status:'covered', limit_in_mxn:3000000}}]},
+  {id:'demo-b', carrier:'Seguros de ejemplo', product:'Esencial', currency:'MXN',
+   annual_quote:{total:6600}, monthly_quote:{total:7200, headline_price:600},
+   coverage_details:[{key:'third_party_liability', label:'Responsabilidad civil', conditions:{status:'covered', limit_in_mxn:1500000}}]}
+];
+const root = document.querySelector('#quotes');
+const status = document.querySelector('#status');
+const cards = mountQuoteCards(root, {offers,
+  onSave:({offer,pressed}) => { status.textContent = `${offer.product}: ${pressed ? 'guardado' : 'retirado'}`; },
+  onContinue:({offer,frequency}) => { status.textContent = `${offer.product}: ${frequency}`; }
+});
 </script>
 ```
 

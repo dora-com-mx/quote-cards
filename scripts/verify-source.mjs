@@ -16,16 +16,18 @@ const paths=walk().sort();
 execFileSync('python3',['-B','scripts/public_identity.py',...paths],{stdio:'inherit'});
 assert.deepEqual(paths,allowed);
 const hash=(b,alg='sha256')=>createHash(alg).update(b).digest('hex');
-assert.deepEqual(allowed.filter(p=>p.startsWith('packages/quote-cards-sdk/src/')),['packages/quote-cards-sdk/src/index.js','packages/quote-cards-sdk/src/styles.css']);
+assert.deepEqual(allowed.filter(p=>p.startsWith('packages/quote-cards-sdk/src/')),['packages/quote-cards-sdk/src/index.js','packages/quote-cards-sdk/src/styles.css','packages/quote-cards-sdk/src/validation.js']);
 const prefix='packages/quote-cards-sdk/';const pkg=json(prefix+'package.json');
-const root=json('package.json');assert.equal(root.version,'0.1.0-alpha.8');
-assert.equal(pkg.version,root.version);assert.equal(pkg.private,true);assert.equal(root.private,true);
+const root=json('package.json');assert.equal(root.version,'0.1.0-alpha.9');
+assert.equal(pkg.version,root.version);assert.ok(!('private' in pkg));assert.deepEqual(pkg.publishConfig,{access:'public',tag:'alpha'});assert.equal(root.private,true);
 for(const key of ['scripts','dependencies','peerDependencies','optionalDependencies','bundledDependencies','devDependencies'])assert.ok(!(key in pkg));
 assert.equal(read(prefix+'LICENSE'),read('LICENSE'));
 const extraction=json('audit/extraction.json');
 assert.equal(extraction.version,root.version);
-assert.equal(extraction.supersedes,'0.1.0-alpha.7');
+assert.equal(extraction.supersedes,'0.1.0-alpha.8');
 assert.equal(extraction.sourceLineage,'0.1.0-alpha.35.round52.1.optionA.1.confirmed.2.layout.17');
+assert.equal(extraction.moduleAppend.path,prefix+'src/validation.js');
+assert.equal(hash(readFileSync(extraction.moduleAppend.path)),extraction.moduleAppend.sha256);
 const expected=[
   [
     "packages/quote-cards-sdk/src/index.js",
@@ -55,7 +57,12 @@ const comments={
   ]
 };
 for(const row of extraction.files){
-  const bytes=readFileSync(row.path);assert.equal(hash(bytes),row.sha256,row.path);
+  let bytes=readFileSync(row.path);assert.equal(hash(bytes),row.sha256,row.path);
+  if(row.path.endsWith('.ts')){
+    assert.ok(Number.isInteger(row.appendBytes) && row.appendBytes > 0 && row.appendBytes < bytes.length);
+    assert.equal(hash(bytes.subarray(-row.appendBytes)),row.appendSha256);
+    bytes=bytes.subarray(0,-row.appendBytes);
+  }
   let original=bytes;
   if(row.change==='VERSION literal and one comment normalization'){
     const decl=row.path.endsWith('.ts')?'export declare const VERSION: ':'export const VERSION = ';

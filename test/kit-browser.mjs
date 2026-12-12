@@ -8,6 +8,11 @@ try {
   await page.emulateMedia({reducedMotion:'reduce'});
   const external=[];
   page.on('request',req=>{if(new URL(req.url()).origin!==new URL(url).origin)external.push(req.url());});
+  await page.goto(new URL('../quickstart.html',url).href);
+  const pasted=page.getByTestId('offer-card'); await pasted.first().waitFor();
+  assert.equal(await pasted.count(),2);
+  await pasted.first().getByTestId('save-offer').click();
+  assert.equal(await page.locator('#status').innerText(),'Amplia: guardado');
   await page.goto(url);
   const card=id=>page.locator(`article[data-testid="offer-card"][data-offer-id="${id}"]`);
   const a=card('demo-a');

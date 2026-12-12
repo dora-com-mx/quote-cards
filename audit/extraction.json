@@ -1,13 +1,13 @@
 {
-  "version": "0.1.0-alpha.8",
-  "supersedes": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.9",
+  "supersedes": "0.1.0-alpha.8",
   "sourceLineage": "0.1.0-alpha.35.round52.1.optionA.1.confirmed.2.layout.17",
   "files": [
     {
       "path": "packages/quote-cards-sdk/src/index.js",
       "change": "VERSION literal and one comment normalization",
       "originSha256": "769596acc71862503afcad5aed5dd4c714ca32f65acbeccca7647484ecee587d",
-      "sha256": "1c1a2bfd7bf492c7471d41de2fd5e842c6e5d943705a947418396a1b38cec56b"
+      "sha256": "2abd670993e28ae4a5e883b24d662366dff6262a729ad4d5c2650f3a3b39d66c"
     },
     {
       "path": "packages/quote-cards-sdk/src/styles.css",
@@ -23,7 +23,13 @@
       "path": "packages/quote-cards-sdk/index.d.ts",
       "change": "VERSION literal and one comment normalization",
       "originSha256": "7482a29e0e2f0d099ad2e53af2720cfcd689aa0021dea43cc3e69bf92f451e66",
-      "sha256": "70efe1ce6146503d51ae73f183b92cb8b5c1ab4c99049cc5481b8d32d82af373"
+      "sha256": "a4cc95ee498dd787a02c32b1af11d69c80f79a1f87e1ee3b37a9abcdecb6cd86",
+      "appendBytes": 295,
+      "appendSha256": "67527370b7c245c8b66725d51b83dd2588e74249743e255696606293e0741304"
     }
-  ]
+  ],
+  "moduleAppend": {
+    "path": "packages/quote-cards-sdk/src/validation.js",
+    "sha256": "1eb9457a73d680b0794270b6e87931f47ed50d134c0c779e3260def81da1a2a8"
+  }
 }

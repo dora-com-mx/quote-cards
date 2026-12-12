@@ -21,6 +21,9 @@ def exercise(pack, kit):
         for name,data in files.items():
             file = site/name; file.parent.mkdir(parents=True,exist_ok=True); file.write_bytes(data)
         site = site/KIT
+        # Run the customer's actual copy/paste page alongside the unchanged demo.
+        snippet, = re.findall(r'```html\n(.*?)\n```', (site/'README.md').read_text(), re.S)
+        (site/'quickstart.html').write_text('<!doctype html><meta charset="utf-8">'+snippet)
         subprocess.run(['sha256sum','-c','SHA256SUMS'],cwd=site,check=True)
         server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=site))
         thread=threading.Thread(target=server.serve_forever);thread.start()

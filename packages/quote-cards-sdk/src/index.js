@@ -1,4 +1,4 @@
-export const VERSION = '0.1.0-alpha.8';
+export const VERSION = '0.1.0-alpha.9';
 
 const mounts = new WeakMap();
 const interactiveSelector = [

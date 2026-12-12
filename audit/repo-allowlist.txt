@@ -24,10 +24,13 @@ packages/quote-cards-sdk/contracts/quote-operation-v1/manifest.json
 packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/common-v1.schema.json
 packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/coverage-v1.schema.json
 packages/quote-cards-sdk/contracts/quote-operation-v1/schemas/operation-public-v1.schema.json
+packages/quote-cards-sdk/examples/QuoteCards.ts
+packages/quote-cards-sdk/examples/quickstart.ts
 packages/quote-cards-sdk/index.d.ts
 packages/quote-cards-sdk/package.json
 packages/quote-cards-sdk/src/index.js
 packages/quote-cards-sdk/src/styles.css
+packages/quote-cards-sdk/src/validation.js
 scripts/accept-pack.mjs
 scripts/artifacts.py
 scripts/build-kit.py
@@ -44,3 +47,4 @@ test/consumer.mjs
 test/kit-browser.mjs
 test/public.test.mjs
 test/types.ts
+test/validation.test.mjs

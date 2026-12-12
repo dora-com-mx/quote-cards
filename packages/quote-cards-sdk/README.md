@@ -1,13 +1,42 @@
-# @dora/quote-cards-sdk · 0.1.0-alpha.8
+# @dora/quote-cards-sdk · 0.1.0-alpha.9
 
 Browse or clone the public source repository: <https://github.com/Dora-com-mx/quote-cards>.
 
-The customer distribution is the versioned Quote Cards ZIP: load its relative ESM and CSS on your own origin without npm. The separately verifiable tarball is for bundlers, not registry publication. Once the exact local tarball has been verified and installed:
+After the versioned release assets are available, install the exact package in a bundler project:
 
-```js
-import { mountQuoteCards, VERSION } from '@dora/quote-cards-sdk';
-import '@dora/quote-cards-sdk/styles.css';
-const cards = mountQuoteCards(document.querySelector('#quotes'), { offers: [] });
+```sh
+npm install --ignore-scripts https://github.com/dora-com-mx/quote-cards/releases/download/v0.1.0-alpha.9/dora-quote-cards-sdk-0.1.0-alpha.9.tgz
 ```
 
-Use a dedicated container; mount replaces its children. The host validates prices, identities and permissions, maps data and handles continuation. Use `update` for the same context and `destroy` before switching customers. See the [API](API.md), [declarations](index.d.ts) and [release guide](RELEASE.md). Dora code is MIT licensed; see [third-party notices](THIRD_PARTY-NOTICES.md) for Backpack icons. Ships with no runtime or peer dependencies.
+For offline use, install the verified local TGZ instead. Use `npm install --ignore-scripts @dora/quote-cards-sdk@alpha` only if that registry tag has been confirmed to point to 0.1.0-alpha.9. The ZIP alternative needs no package manager: <https://github.com/dora-com-mx/quote-cards/releases/download/v0.1.0-alpha.9/quote-cards-0.1.0-alpha.9.zip>.
+
+## First mount
+
+Add these elements to your page:
+
+```html
+<section id="quotes"></section><p id="status" role="status"></p>
+```
+
+In the bundler entry module:
+
+```js
+import {mountQuoteCards} from '@dora/quote-cards-sdk';
+import '@dora/quote-cards-sdk/styles.css';
+const offers = [
+  {id:'demo-a', carrier:'Seguros de ejemplo', product:'Amplia', currency:'MXN',
+   annual_quote:{total:8400}, monthly_quote:{total:9000, headline_price:750},
+   coverage_details:[{key:'third_party_liability', label:'Responsabilidad civil', conditions:{status:'covered', limit_in_mxn:3000000}}]},
+  {id:'demo-b', carrier:'Seguros de ejemplo', product:'Esencial', currency:'MXN',
+   annual_quote:{total:6600}, monthly_quote:{total:7200, headline_price:600},
+   coverage_details:[{key:'third_party_liability', label:'Responsabilidad civil', conditions:{status:'covered', limit_in_mxn:1500000}}]}
+];
+const root = document.querySelector('#quotes');
+const status = document.querySelector('#status');
+const cards = mountQuoteCards(root, {offers,
+  onSave:({offer,pressed}) => { status.textContent = `${offer.product}: ${pressed ? 'guardado' : 'retirado'}`; },
+  onContinue:({offer,frequency}) => { status.textContent = `${offer.product}: ${frequency}`; }
+});
+```
+
+For TypeScript copy [the typed quickstart](examples/quickstart.ts). In a React client component copy [QuoteCards](examples/QuoteCards.ts): pass new immutable options to update within one context, and key the component by authorized quote context to destroy the old mount on a switch. React belongs to the host, not the SDK. See [API and mapping](API.md), [declarations](index.d.ts) and [release guide](RELEASE.md).

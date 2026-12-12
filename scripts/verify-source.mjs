@@ -60,7 +60,7 @@ for(const row of extraction.files){
   let bytes=readFileSync(row.path);assert.equal(hash(bytes),row.sha256,row.path);
   if(row.path.endsWith('.ts')){
     assert.ok(Number.isInteger(row.appendBytes) && row.appendBytes > 0 && row.appendBytes < bytes.length);
-    assert.equal(hash(bytes.subarray(-row.appendBytes)),row.appendSha256);
+    assert.equal(hash(bytes.subarray(-row.appendBytes)),row.appendSha256,row.path);
     bytes=bytes.subarray(0,-row.appendBytes);
   }
   let original=bytes;

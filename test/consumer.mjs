@@ -47,7 +47,8 @@ try {
     window.removeCards=()=>root.unmount(); window.renderCards('Primera');`;
   const guide=readFileSync(path.join(dir,'node_modules/@dora/quote-cards-sdk/README.md'),'utf8');
   const [,documentedEntry]=guide.match(/```js\n([\s\S]*?)\n```/);
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || 'chromium'});
+  const executablePath=execFileSync('which',[process.env.CHROMIUM_BIN || 'chromium'],{encoding:'utf8'}).trim();
+  const browser=await chromium.launch({executablePath});
   try {
     for (const [kind,contents] of [['guide',documentedEntry],['quickstart',`import '${example('quickstart.ts')}';`],['react',reactHost]]) {
       const bundle=await build({stdin:{contents,resolveDir:dir},nodePaths:[path.resolve('node_modules')],

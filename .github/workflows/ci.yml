@@ -6,7 +6,6 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     env:
-      CHROMIUM_BIN: google-chrome
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +18,10 @@ jobs:
         with:
           python-version: '3.12.3'
       - run: npm install --global npm@10.9.2
+      - name: Locate runner Chrome
+        run: |
+          chrome=$(command -v google-chrome)
+          echo "CHROMIUM_BIN=$chrome" >> "$GITHUB_ENV"
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run source && npm run contracts && npm run build && npm run typecheck
       - run: npm test

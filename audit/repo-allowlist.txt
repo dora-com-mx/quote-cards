@@ -1,4 +1,5 @@
 .github/workflows/ci.yml
+.github/workflows/native-kit.yml
 .gitignore
 LICENSE
 README.md
@@ -45,6 +46,7 @@ test/artifacts.py
 test/browser.test.mjs
 test/consumer.mjs
 test/kit-browser.mjs
+test/native-kit.py
 test/public.test.mjs
 test/types.ts
 test/validation.test.mjs
